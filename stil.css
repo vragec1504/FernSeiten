@@ -79,6 +79,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--zeichen); outlin
   .assistent .seite { min-height: 100svh; } .fortschritt { padding: calc(env(safe-area-inset-top) + 26px) 48px 0; } .frage { padding: 40px 48px; } .tasten { padding-left: 48px; padding-right: 48px; }
 }
 .laenderliste { display: grid; max-height: 290px; overflow-y: auto; border: 1.5px solid var(--linie); border-radius: 6px; }
+.laenderliste:empty { display: none; } #zielauswahl .kachel { display: grid; gap: 2px; align-content: start; font-weight: 600; } #zielauswahl .kachel:last-child { grid-column: 1 / -1; } #zielauswahl .kachel span { font-weight: 400; } #zielauswahl .kachel .gewaehlt { color: var(--akzent); font-weight: 600; }
 .laenderliste button { min-height: 46px; padding: 9px 14px; text-align: left; border: 0; border-bottom: 1px solid var(--linie); background: none; display: flex; justify-content: space-between; gap: 10px; } .laenderliste button[aria-pressed=true] { background: var(--feld); font-weight: 600; }
 .marken { display: flex; flex-wrap: wrap; gap: 8px; } .marken button { min-height: 44px; border: 0; border-radius: 6px; background: var(--tiefe); color: #fff; padding: 8px 8px 8px 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; } .marken svg { width: 18px; height: 18px; }
 

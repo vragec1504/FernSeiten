@@ -109,6 +109,12 @@ const landNameEn = c => { try { return laenderNamenEn.of(c); } catch { return c;
 const LAENDER = Object.keys(RICHTWERTE).map(c => ({ code: c, name: landName(c) })).sort((a, b) => a.name.localeCompare(b.name, "de"));
 const flach = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+const kontinentVon = code => KONTINENTE.find(k => k.codes.has(code));
+/** Ohne Suchwort alle Länder des Kontinents. Mit Suchwort zuerst dort, sonst weltweit. */
+function laenderImKontinent(id, text) {
+  const alle = laenderSuche(text), dort = id ? alle.filter(l => kontinentVon(l.code).id === id) : alle;
+  return { liste: dort.length ? dort : alle, weltweit: !id || !dort.length };
+}
 function laenderSuche(text) {
   const w = flach(text.trim());
   if (!w) return LAENDER;

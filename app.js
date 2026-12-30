@@ -1,6 +1,6 @@
 // Oberfläche der App: Startseite, Fragen, Reise, Reiseexperte und Fotos.
 "use strict";
-const VERSION = "1.5";
+const VERSION = "1.6";
 
 const ZEICHEN = Object.fromEntries(Object.entries({
   zurueck: '<path d="M15 5l-7 7 7 7"/>', hoch: '<path d="M6 15l6-6 6 6"/>', runter: '<path d="M6 9l6 6 6-6"/>', weg: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -10,7 +10,7 @@ const ZEICHEN = Object.fromEntries(Object.entries({
 }).map(([k, v]) => [k, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${v}</svg>`]));
 
 const FRAGEN = [
-  ["ziel", "Start und Ziel", "Wohin soll es gehen?", "Auch mehrere Länder sind möglich."],
+  ["ziel", "Start und Ziel", "Wohin soll es gehen?", "Wähle erst den Kontinent, dann das Land. Auch mehrere Länder sind möglich."],
   ["zeit", "Reisezeit", "Wann und wie lange?", "Ein ungefährer Wert reicht, der Termin kann offen bleiben."],
   ["reisende", "Reisende", "Wer reist mit?", "Das Alter zählt bei Mietwagen, Kindersitz und Familienzimmern."],
   ["budget", "Budget", "Was darf die Reise kosten?", "Noch unsicher? Lass das Feld leer und trag es später nach."],
@@ -161,12 +161,27 @@ function frageSeite(r, n) {
   const [k, , frage, hilfe] = FRAGEN[n];
   return `<div class="assistent">${appBild(k)}<div class="seite"><div class="fortschritt"><div><span>Frage ${n + 1} von ${FRAGEN.length}</span><button class="link" data-a="${r.fertig ? "ueberblick" : "heim"}">${r.fertig ? "Zum Überblick" : "Zur Startseite"}</button></div><div class="balken"><i style="width:${(n + 1) / FRAGEN.length * 100}%"></i></div></div><div class="frage"><div><h1>${frage}</h1><p class="leise">${hilfe}</p></div>${frageInhalt(r, k)}</div><div class="tasten">${knopf("frageZurueck", "Zurück", { aus: n === 0 })}${knopf("frageWeiter", n === FRAGEN.length - 1 ? "Überblick ansehen" : "Weiter", { klasse: "haupt" })}</div></div></div>`;
 }
-let laenderWort = "";
-const laenderListe = r => { const l = laenderSuche(laenderWort); return l.length ? l.map(x => `<button data-a="land" data-w="${x.code}" aria-pressed="${r.laender.includes(x.code)}">${esc(x.name)}${ORTE.some(o => o.land === x.code) ? `<span class="leise klein">mit Ortsvorschlägen</span>` : ""}</button>`).join("") : `<p style="padding:14px">Kein Treffer. Suche nach dem Land und trag die Region danach selbst ein.</p>`; };
+let laenderWort = "", kontinent = "";
+function laenderListe(r) {
+  if (!kontinent && !laenderWort.trim()) return "";
+  const { liste, weltweit } = laenderImKontinent(kontinent, laenderWort);
+  if (!liste.length) return `<p style="padding:14px">Kein Treffer. Suche nach dem Land und trag die Region danach selbst ein.</p>`;
+  const zusatz = c => (weltweit ? kontinentVon(c).name : ORTE.some(o => o.land === c) ? "mit Ortsvorschlägen" : "");
+  return (kontinent && weltweit ? `<p class="leise klein" style="padding:12px 14px 4px">Nicht in dieser Auswahl, aber hier:</p>` : "") + liste.map(x => `<button data-a="land" data-w="${x.code}" aria-pressed="${r.laender.includes(x.code)}">${esc(x.name)}${zusatz(x.code) ? `<span class="leise klein">${zusatz(x.code)}</span>` : ""}</button>`).join("");
+}
+/** Zielauswahl in zwei Schritten: erst der Kontinent, dann das Land. */
+function zielAuswahl(r) {
+  const k = KONTINENTE.find(x => x.id === kontinent);
+  const gewaehlt = r.laender.length ? `<div class="marken">${r.laender.map(c => `<button data-a="landWeg" data-w="${c}" aria-label="${esc(landName(c))} entfernen">${esc(landName(c))}${ZEICHEN.weg}</button>`).join("")}</div>` : "";
+  const kopf = k ? `<div class="reihe" style="flex-wrap:nowrap;gap:4px"><button class="rund" id="kontinentZurueck" data-a="kontinent" data-w="" aria-label="Zurück zu allen Kontinenten">${ZEICHEN.zurueck}</button><h2>${esc(k.name)}</h2></div>`
+    : `<div class="kacheln">${KONTINENTE.map(x => { const n = r.laender.filter(c => x.codes.has(c)).length; return `<button class="kachel" id="kontinent-${x.id}" data-a="kontinent" data-w="${x.id}">${esc(x.name)}<span class="klein ${n ? "gewaehlt" : "leise"}">${n ? `${n} gewählt` : esc(x.beispiele)}</span></button>`; }).join("")}</div>`;
+  const suche = k ? "Land suchen" : "Oder direkt nach Land oder Insel suchen";
+  return `<div class="gruppe" id="zielauswahl"><span class="marke">${k ? "Welches Land?" : r.laender.length ? "Reiseziel" : "Welcher Kontinent?"}</span>${gewaehlt}${kopf}<input type="search" id="laendersuche" placeholder="${suche}" value="${esc(laenderWort)}" aria-label="${suche}" autocomplete="off"><div class="laenderliste" id="laenderliste" data-roll="laender-${kontinent}">${laenderListe(r)}</div></div>`;
+}
 
 function frageInhalt(r, k) {
   switch (k) {
-    case "ziel": return `<div class="gruppe"><span class="marke">Reiseziel</span>${r.laender.length ? `<div class="marken">${r.laender.map(c => `<button data-a="land" data-w="${c}" aria-label="${esc(landName(c))} entfernen">${esc(landName(c))}${ZEICHEN.weg}</button>`).join("")}</div>` : ""}<input type="search" id="laendersuche" placeholder="Land oder Insel suchen, z. B. Namibia oder Bali" value="${esc(laenderWort)}" aria-label="Land oder Insel suchen" autocomplete="off"><div class="laenderliste" id="laenderliste" data-roll="laender">${laenderListe(r)}</div></div>${textfeld(r, "region", "Region oder Insel", "z. B. Norden, Küste, Hochland")}${mitAuto(r) ? kacheln(r, "anreiseMit", "anreiseMit", "Wie reist ihr an?") : ""}${anreiseArt(r) !== "flug" ? startKnopf(r) : `<div class="feld"><span id="abflugname">Abreiseort</span><button class="kachel" id="abflug" data-a="abflug" aria-labelledby="abflugname abflug" aria-haspopup="dialog" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${esc(r.abreiseort)}</span><span style="width:20px;height:20px;flex:none;color:var(--zeichen)">${ZEICHEN.runter}</span></button></div>`}${textfeld(r, "name", "Name der Reise", "z. B. Winterflucht")}`;
+    case "ziel": return `${zielAuswahl(r)}${textfeld(r, "region", "Region oder Insel", "z. B. Norden, Küste, Hochland")}${mitAuto(r) ? kacheln(r, "anreiseMit", "anreiseMit", "Wie reist ihr an?") : ""}${anreiseArt(r) !== "flug" ? startKnopf(r) : `<div class="feld"><span id="abflugname">Abreiseort</span><button class="kachel" id="abflug" data-a="abflug" aria-labelledby="abflugname abflug" aria-haspopup="dialog" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${esc(r.abreiseort)}</span><span style="width:20px;height:20px;flex:none;color:var(--zeichen)">${ZEICHEN.runter}</span></button></div>`}${textfeld(r, "name", "Name der Reise", "z. B. Winterflucht")}`;
     case "zeit": return zeitInhalt(r);
     case "reisende": return `<div class="stapel">${r.reisende.map((p, i) => `<div class="reihe" style="flex-wrap:nowrap;align-items:end"><div class="fuell">${textfeld(r, `p:${i}`, `Person ${i + 1}, Alter`, "Jahre", { art: "zahl" })}</div>${r.reisende.length > 1 ? rund("personWeg", "weg", `Person ${i + 1} entfernen`, i) : ""}</div>`).join("")}${r.reisende.length < 12 ? `<div>${knopf("personDazu", "Person hinzufügen")}</div>` : ""}</div>`;
     case "budget": return `${textfeld(r, "budget", "Betrag", "z. B. 6000", { art: "zahl" })}${kacheln(r, "budgetArt", "budgetArt", "Gilt für")}${schalter(r, "budgetMitFlug", "Anreise ist enthalten")}${kacheln(r, "waehrung", "waehrung", "Währung")}`;
@@ -484,13 +499,20 @@ const hier = () => reiseMit(ort.id);
 const fertigAendern = (r, neu = true) => { sichern(r); if (neu) zeigen(); };
 const aktionen = {
   nichts() {}, blattZu, heim: () => gehe(""), ueberblick: () => gehe(`reise/${ort.id}/angaben`),
-  neu() { const r = neueReise(); reisen.push(r); sichern(r); laenderWort = ""; gehe(`reise/${r.id}/frage/0`); },
+  neu() { const r = neueReise(); reisen.push(r); sichern(r); laenderWort = kontinent = ""; gehe(`reise/${r.id}/frage/0`); },
   oeffnen(id) { const r = reiseMit(id); gehe(r.fertig ? `reise/${id}/${ort.art === "reise" ? ort.reiter : "route"}` : `reise/${id}/frage/${r.schritt}`); },
   reiter(k) { gehe(`reise/${ort.id}/${k}`, true); },
-  frage(n) { laenderWort = ""; gehe(`reise/${ort.id}/frage/${n}`); },
+  frage(n) { laenderWort = kontinent = ""; gehe(`reise/${ort.id}/frage/${n}`); },
   hinweis(z) { const n = FRAGEN.findIndex(f => f[0] === z); n >= 0 ? aktionen.frage(n) : aktionen.reiter(z); },
   frageWeiter() { const r = hier(), n = ort.n + 1; if (n >= FRAGEN.length) { r.fertig = true; r.schritt = 0; sichern(r); gehe(`reise/${r.id}/route`); } else { if (!r.fertig) r.schritt = n; sichern(r); gehe(`reise/${r.id}/frage/${n}`); } },
   frageZurueck() { gehe(`reise/${ort.id}/frage/${ort.n - 1}`); },
+  kontinent(id) {
+    const vorher = kontinent; laenderWort = ""; kontinent = id; zeigen();
+    const z = $("#zielauswahl"), k = $(id ? "#kontinentZurueck" : `#kontinent-${vorher}`);
+    if (k) k.focus({ preventScroll: true });
+    if (z && z.getBoundingClientRect().top < 0) z.scrollIntoView({ block: "start" });
+  },
+  landWeg(c) { aktionen.land(c); },
   land(c) { const r = hier(); r.laender = r.laender.includes(c) ? r.laender.filter(x => x !== c) : [...r.laender, c]; if (!r.fertig || !r.stationen.length) r.titelfoto = null; laenderWort = ""; const art = r.anreiseMit; anreiseAufraeumen(r); if (!r.fertig || art !== r.anreiseMit) anreiseNaechte(r); fertigAendern(r); },
   eins(w) { const r = hier(), [f, k] = w.split("|"); ablegen(r, f, k); fertigAendern(r); if (f === "anreiseMit" && anreiseArt(r) !== "flug" && !r.start) aktionen.start(); },
   viele(w) { const r = hier(), [f, k] = w.split("|"), l = holen(r, f); ablegen(r, f, l.includes(k) ? l.filter(x => x !== k) : [...l, k]); fertigAendern(r); },
