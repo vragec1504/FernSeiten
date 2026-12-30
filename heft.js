@@ -12,13 +12,13 @@ const quelleHeft = f => (fotoZeile(f) ? `<div class="quelle">Foto: ${esc(fotoZei
 const ortsName = s => ortText(s).split(",")[0];
 const tageText = (r, i) => { const s = r.stationen[i]; return r.hatDatum ? `${datum(anreise(r, i))} bis ${datum(tagPlus(anreise(r, i), s.naechte))}` : `Tag ${1 + r.stationen.slice(0, i).reduce((n, x) => n + x.naechte, 0)} bis ${1 + r.stationen.slice(0, i + 1).reduce((n, x) => n + x.naechte, 0)}`; };
 const etappenText = (r, i) => {
-  const s = r.stationen[i], art = s.weiter === "offen" ? (willFahren(r) ? "Mietwagen" : "noch offen") : WAHL.weiter[s.weiter];
+  const s = r.stationen[i], art = s.weiter === "offen" ? (willMieten(r) ? "Mietwagen" : r.unterwegs === "eigenes" ? "Eigenes Auto" : "noch offen") : WAHL.weiter[s.weiter];
   return art + (s.halbeStunden ? `, ${s.geschaetzt ? "ca. " : ""}${stundenText(s.halbeStunden)}` : "");
 };
 
 function standardText(r, i) {
   const s = r.stationen[i], o = ortVon(s.ortId), n = r.stationen[i + 1];
-  const mit = { mietwagen: "mit dem Mietwagen ", fahrer: "mit Fahrer ", flug: "mit dem Flugzeug ", faehre: "mit dem Boot ", oeffentlich: "mit Bus oder Bahn ", offen: "" }[s.weiter];
+  const mit = { eigenes: "mit dem Auto ", mietwagen: "mit dem Mietwagen ", fahrer: "mit Fahrer ", flug: "mit dem Flugzeug ", faehre: "mit dem Boot ", oeffentlich: "mit Bus oder Bahn ", offen: "" }[s.weiter];
   const teile = [`${s.naechte === 1 ? "Eine Nacht ist" : `${s.naechte} Nächte sind`} hier eingeplant. ${n ? `Danach geht es ${mit}weiter nach ${ortsName(n)}${s.halbeStunden ? `, ${s.geschaetzt ? "grob geschätzt " : ""}${zahl(s.halbeStunden / 2)} Stunden` : ""}.` : "Danach geht es zurück nach Hause."}`];
   if (o) teile.push(`Gut für: ${o.interessen.map(k => WAHL.interessen[k]).join(", ")}`);
   return teile.join("\n\n");
@@ -44,29 +44,30 @@ function spalten(text) {
 
 /** Lageskizze nach Koordinaten. Orte ohne bekannte Lage fehlen darin. */
 function karte(r, b = 678, h = 400) {
-  const punkte = r.stationen.map((s, i) => ({ s, i, l: lage(s) })).filter(p => p.l);
+  const weg = strecke(r), punkte = [...(weg ? [{ start: true, i: -1, l: r.start }] : []), ...r.stationen.map((s, i) => ({ s, i, l: lage(s) })).filter(p => p.l)];
   if (punkte.length < 2) return "";
   const mitte = punkte.reduce((x, p) => x + p.l.breite, 0) / punkte.length, f = Math.cos(mitte * Math.PI / 180);
   const erste = punkte[0].l.laenge, lng = l => { let d = l.laenge - erste; if (d > 180) d -= 360; if (d < -180) d += 360; return d * f; };
-  const X = punkte.map(p => lng(p.l)), Y = punkte.map(p => -p.l.breite);
+  const spur = weg ? linieLesen(weg.linie).filter((_, i, a) => a.length < 400 || i % Math.ceil(a.length / 400) === 0 || i === a.length - 1) : [];
+  const X = [...punkte.map(p => p.l), ...spur].map(lng), Y = [...punkte.map(p => p.l), ...spur].map(l => -l.breite);
   const x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
   const m = Math.min((b - 260) / (x1 - x0 || 1e-6), (h - 80) / (y1 - y0 || 1e-6), 1e5);
   const xy = i => [b / 2 + (X[i] - (x0 + x1) / 2) * m, h / 2 + (Y[i] - (y0 + y1) / 2) * m];
   // Gleiche Lage: Nummern zusammenfassen.
   const orte = [];
-  punkte.forEach((p, i) => { const [x, y] = xy(i), da = orte.find(o => Math.hypot(o.x - x, o.y - y) < 16); if (da) { da.nr.push(p.i + 1); } else orte.push({ x, y, nr: [p.i + 1], name: ortsName(p.s) }); });
-  const linie = punkte.map((_, i) => xy(i).map(v => v.toFixed(1)).join(",")).join(" ");
+  punkte.forEach((p, i) => { const [x, y] = xy(i), da = orte.find(o => Math.hypot(o.x - x, o.y - y) < 16); if (da && !p.start) { da.nr.push(p.i + 1); } else orte.push({ x, y, nr: [p.start ? "Start" : p.i + 1], name: p.start ? r.start.ort : ortsName(p.s) }); });
+  const linie = (weg ? spur.map((_, i) => punkte.length + i) : punkte.map((_, i) => i)).map(i => xy(i).map(v => v.toFixed(1)).join(",")).join(" ");
   // Beschriftung dorthin, wo am wenigsten im Weg ist.
   const belegt = orte.map(o => [o.x - 15, o.y - 13, o.x + 15, o.y + 13]);
   const marken = orte.map(o => {
-    const w = o.name.length * 8 + 6, r2 = 14 + (o.nr.length - 1) * 9;
+    const w = o.name.length * 8 + 6, r2 = o.nr[0] === "Start" ? 26 : 14 + (o.nr.length - 1) * 9;
     const plaetze = [[o.x + r2 + 5, o.y + 5, "start", [o.x + r2 + 4, o.y - 10, o.x + r2 + 4 + w, o.y + 10]], [o.x - r2 - 5, o.y + 5, "end", [o.x - r2 - 4 - w, o.y - 10, o.x - r2 - 4, o.y + 10]], [o.x, o.y - 20, "middle", [o.x - w / 2, o.y - 36, o.x + w / 2, o.y - 15]], [o.x, o.y + 32, "middle", [o.x - w / 2, o.y + 16, o.x + w / 2, o.y + 37]]];
     const stoert = k => belegt.reduce((n, q) => n + (k[0] < q[2] && k[2] > q[0] && k[1] < q[3] && k[3] > q[1] ? 1 : 0), 0) + (k[0] < 4 || k[2] > b - 4 || k[1] < 4 || k[3] > h - 4 ? 5 : 0);
     const best = plaetze.map(p => [stoert(p[3]), p]).sort((a, c) => a[0] - c[0])[0][1];
     belegt.push(best[3]);
     return `<rect x="${(o.x - r2).toFixed(1)}" y="${(o.y - 14).toFixed(1)}" width="${r2 * 2}" height="28" rx="14" fill="#c93a18"/><text x="${o.x.toFixed(1)}" y="${(o.y + 5).toFixed(1)}" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">${o.nr.join("·")}</text><text x="${best[0].toFixed(1)}" y="${best[1].toFixed(1)}" text-anchor="${best[2]}" fill="#08292a" font-size="15" font-weight="600" stroke="#e3f0ee" stroke-width="5" stroke-linejoin="round" paint-order="stroke">${esc(o.name)}</text>`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${b} ${h}" width="${b}" height="${h}" style="display:block;background:#e3f0ee;border-radius:6px" font-family="Inter, sans-serif" role="img" aria-label="Lageskizze der Route"><polyline points="${linie}" fill="none" stroke="#003d45" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round"/>${marken.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${b} ${h}" width="${b}" height="${h}" style="display:block;background:#e3f0ee;border-radius:6px" font-family="Inter, sans-serif" role="img" aria-label="Lageskizze der Route"><polyline points="${linie}" fill="none" stroke="#003d45" stroke-width="2.5" ${weg ? "" : `stroke-dasharray="2 7"`} stroke-linecap="round"/>${marken.join("")}</svg>`;
 }
 
 /** Alle Seiten des Hefts als HTML. */
@@ -88,7 +89,7 @@ function heftSeiten(r) {
     const plan = karte(r), proSeite = plan ? 16 : 28;
     for (let von = 0; von < r.stationen.length; von += von === 0 ? proSeite : 32) {
       const teil = r.stationen.slice(von, von + (von === 0 ? proSeite : 32));
-      dazu(`<div class="b-innen"><h2>${von ? "Die Route, weiter" : "Die Route"}</h2>${von ? "" : `<div class="b-zahlen"><div><b>${reisetage(r)}</b>Reisetage</div><div><b>${r.naechte}</b>Nächte vor Ort</div><div><b>${r.stationen.length}</b>${r.stationen.length === 1 ? "Station" : "Stationen"}</div></div>${plan}${plan ? `<p class="grau" style="font-size:13px;margin-top:7px">Lageskizze nach Koordinaten, Verbindungen als gerade Linien.</p>` : ""}`}<div class="b-orte">${teil.map((s, k) => `<div><b>${von + k + 1}</b><div><strong>${esc(ortText(s))}</strong><span>${tageText(r, von + k)}, ${naechteText(s.naechte)}</span></div></div>`).join("")}</div></div>`, von ? "" : "Die Route", "Alle Stationen auf einen Blick");
+      dazu(`<div class="b-innen"><h2>${von ? "Die Route, weiter" : "Die Route"}</h2>${von ? "" : `<div class="b-zahlen"><div><b>${reisetage(r)}</b>Reisetage</div><div><b>${r.naechte}</b>Nächte vor Ort</div><div><b>${r.stationen.length}</b>${r.stationen.length === 1 ? "Station" : "Stationen"}</div></div>${plan}${plan ? `<p class="grau" style="font-size:13px;margin-top:7px">${strecke(r) ? `Hin ${zahl(strecke(r).hinKm)} km, ${etappenKm(r) ? `zwischen den Stationen ${zahl(etappenKm(r))} km, ` : ""}zurück ${zahl(strecke(r).rueckKm)} km. Streckendaten © OpenStreetMap-Mitwirkende.` : "Lageskizze nach Koordinaten, Verbindungen als gerade Linien."}</p>` : ""}`}<div class="b-orte">${teil.map((s, k) => `<div><b>${von + k + 1}</b><div><strong>${esc(ortText(s))}</strong><span>${tageText(r, von + k)}, ${naechteText(s.naechte)}</span></div></div>`).join("")}</div></div>`, von ? "" : "Die Route", "Alle Stationen auf einen Blick");
     }
   }
 
@@ -108,7 +109,7 @@ function heftSeiten(r) {
 
   if (r.heftKosten && r.laender.length) {
     const k = kosten(r), max = Math.max(...k.werte.map(w => w.betrag), 1);
-    dazu(`<div class="b-kopf"><h2>Was die Reise kostet</h2><div class="summe">${k.geschaetzt ? "ca. " : ""}${geld(k.gesamt, r.waehrung)}</div><p>${geld(Math.round(k.gesamt / personen(r)), r.waehrung)} pro Person.${k.geschaetzt ? ` Wahrscheinlich ${geld(k.unten, r.waehrung)} bis ${geld(k.oben, r.waehrung)}.` : ""}</p></div><div class="b-innen" style="padding-top:34px">${k.werte.filter(w => w.betrag).map(w => `<div class="b-balken"><div><span>${POSTEN[w.p]}</span><span>${w.geschaetzt ? "ca. " : ""}${geld(w.betrag, r.waehrung)}</span></div><div><i class="${w.geschaetzt ? "" : "echt"}" style="width:${(w.betrag / max * 100).toFixed(1)}%"></i></div></div>`).join("")}<p class="grau" style="font-size:13.5px;margin-top:22px">Orange sind echte Preise. Alles andere sind grobe Richtwerte und kann deutlich abweichen, vor allem in der Hochsaison.</p></div>`, "Was die Reise kostet", "Überschlag mit allen Posten");
+    dazu(`<div class="b-kopf"><h2>Was die Reise kostet</h2><div class="summe">${k.geschaetzt ? "ca. " : ""}${geld(k.gesamt, r.waehrung)}</div><p>${geld(Math.round(k.gesamt / personen(r)), r.waehrung)} pro Person.${k.geschaetzt ? ` Wahrscheinlich ${geld(k.unten, r.waehrung)} bis ${geld(k.oben, r.waehrung)}.` : ""}</p></div><div class="b-innen" style="padding-top:34px">${k.werte.filter(w => w.betrag).map(w => `<div class="b-balken"><div><span>${postenName(r, w.p)}</span><span>${w.geschaetzt ? "ca. " : ""}${geld(w.betrag, r.waehrung)}</span></div><div><i class="${w.geschaetzt ? "" : "echt"}" style="width:${(w.betrag / max * 100).toFixed(1)}%"></i></div></div>`).join("")}<p class="grau" style="font-size:13.5px;margin-top:22px">Orange sind echte Preise. Alles andere sind grobe Richtwerte und kann deutlich abweichen, vor allem in der Hochsaison.</p></div>`, "Was die Reise kostet", "Überschlag mit allen Posten");
   }
 
   if (r.heftVorher && r.laender.length) {
@@ -130,7 +131,7 @@ function heftSeiten(r) {
       ["Reisende", mehr(personen(r), "Person", "Personen") + (alter.length ? `, Alter: ${alter.join(", ")}` : "")],
       ["Zeitraum", `${zeitraumText(r)}${r.hatDatum && r.flexTage ? `, ± ${mehr(r.flexTage, "Tag", "Tage")}` : ""}, ${naechteText(r.naechte)} vor Ort`],
       ["Reiseziel", r.laender.map(landName).join(", ") + (r.region ? `, ${r.region}` : "")],
-      ["Flug", `${r.abreiseort ? `ab ${r.abreiseort}, ` : ""}${WAHL.flugklasse[r.flugklasse]}, Umstiege: ${WAHL.umstiege[r.umstiege]}`],
+      ["Anreise", anreiseText(r)],
       ["Unterkunft", `${r.unterkuenfte.map(k => WAHL.unterkunft[k]).join(", ")}${r.unterkuenfte.length ? "; " : ""}${WAHL.standard[r.standard]}, Verpflegung: ${WAHL.verpflegung[r.verpflegung]}${r.maxProNacht ? `, höchstens ${geld(r.maxProNacht, r.waehrung)} pro Zimmer und Nacht` : ""}`],
       ["Vor Ort", `${WAHL.unterwegs[r.unterwegs]}${jemandFaehrt(r) ? `${r.automatik ? " mit Automatik" : ""}, höchstens ${r.maxFahrstunden} Std. am Tag${seite}` : ""}`],
       r.heftBudget && budgetGesamt(r) && ["Budget", `${geld(budgetGesamt(r), r.waehrung)} für alle, Anreise ${r.budgetMitFlug ? "enthalten" : "kommt extra"}`],

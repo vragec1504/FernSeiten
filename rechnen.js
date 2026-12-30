@@ -5,7 +5,9 @@ const WAHL = {
   unterkunft: { hotel: "Hotel", boutique: "Boutique-Hotel", resort: "Resort", lodge: "Lodge", pension: "Pension, B&B", ferienwohnung: "Ferienwohnung", camper: "Camper, Zelt", schiff: "Schiff, Boot" },
   standard: { einfach: "einfach und sauber", gehoben: "gehoben", luxus: "Luxus", gemischt: "gemischt mit Highlights" },
   verpflegung: { egal: "egal", selbst: "Selbstversorger", fruehstueck: "Frühstück", halb: "Halbpension", voll: "Vollpension, All-inclusive" },
-  unterwegs: { mietwagen: "Mietwagen, ganze Reise", teilweise: "Mietwagen, zeitweise", fahrer: "Fahrer oder Guide", oeffentlich: "Bus, Bahn, Fähre", offen: "noch offen" },
+  anreiseMit: { flug: "Flug", auto: "Eigenes Auto", bahn: "Bahn" },
+  bahnKlasse: { zweite: "2. Klasse", erste: "1. Klasse" },
+  unterwegs: { eigenes: "Eigenes Auto", mietwagen: "Mietwagen, ganze Reise", teilweise: "Mietwagen, zeitweise", fahrer: "Fahrer oder Guide", oeffentlich: "Bus, Bahn, Fähre", offen: "noch offen" },
   andereSeite: { ok: "kein Problem", ungern: "nur wenn nötig", nein: "ausgeschlossen" },
   umstiege: { egal: "egal", direkt: "nur direkt", einer: "höchstens einer" },
   flugklasse: { economy: "Economy", beinfreiheit: "Economy mit Beinfreiheit", premium: "Premium Economy", business: "Business" },
@@ -14,7 +16,7 @@ const WAHL = {
   regeln: { strandnah: "Unterkunft strandnah", klimaanlage: "Klimaanlage", wlan: "Gutes WLAN", keineEineNacht: "Keine Einzelnächte", keinNachtflug: "Kein Nachtflug", keinGolf: "Kein Umstieg am Golf", barrierearm: "Barrierearm", familie: "Familienfreundlich", hund: "Hund reist mit" },
   budgetArt: { gesamt: "alle zusammen", person: "pro Person" },
   waehrung: { EUR: "Euro", CHF: "Franken", USD: "Dollar", GBP: "Pfund" },
-  weiter: { offen: "noch offen", mietwagen: "Mietwagen", fahrer: "Fahrer oder Guide", flug: "Flug", faehre: "Fähre, Boot", oeffentlich: "Bus oder Bahn" },
+  weiter: { offen: "noch offen", eigenes: "Eigenes Auto", mietwagen: "Mietwagen", fahrer: "Fahrer oder Guide", flug: "Flug", faehre: "Fähre, Boot", oeffentlich: "Bus oder Bahn" },
 };
 const POSTEN = {
   flug: "Flüge", bett: "Übernachtung", essen: "Essen und Trinken", auto: "Mietwagen", fahrer: "Fahrer oder Guide",
@@ -33,6 +35,65 @@ const FLUGHAEFEN = {
 const flughafenText = ([code, name]) => `${name} (${code})`;
 const ALLE_FLUGHAEFEN = Object.values(FLUGHAEFEN).flat();
 const STANDARD_ABREISE = flughafenText(ALLE_FLUGHAEFEN[0]);
+
+// ---------- Anreise in Europa ----------
+// Vom Festland mit dem eigenen Auto erreichbar, teils mit Fähre. Zypern fehlt, dorthin wird geflogen.
+const LANDWEG = new Set("AD AL AT BA BE BG CH CZ DE DK EE ES FI FR GB GR HR HU IE IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS SE SI SK SM TR VA XK".split(" "));
+const OHNE_BAHN = new Set("AD AL IS MT SM XK".split(" "));
+const NUR_FAEHRE = new Set("IE IS MT".split(" "));
+const SPRIT = 1.95; // Euro je Liter, Mittel aus E10 und Diesel laut ADAC vom 29.12.2026
+const BAHN_KM = 0.12; // Euro je Kilometer Luftlinie, 2. Klasse, angelehnt an eine Preisauswertung deutscher Strecken von 2026
+const FRANKFURT = { breite: 50.11, laenge: 8.68 };
+const mitAuto = r => r.laender.length > 0 && r.laender.every(c => LANDWEG.has(c));
+const mitBahn = r => mitAuto(r) && !r.laender.some(c => OHNE_BAHN.has(c));
+const anreiseArt = r => ((r.anreiseMit === "auto" && mitAuto(r)) || (r.anreiseMit === "bahn" && mitBahn(r)) ? r.anreiseMit : "flug");
+const weitestes = r => Math.max(...r.laender.map(c => landWert(c).km));
+const luftlinie = r => { const s = r.stationen.map(lage).find(Boolean); return s ? entfernung(r.start || FRANKFURT, s) : weitestes(r); };
+/** Strecke zum Ziel in Straßenkilometern, einfach: eigene Angabe, berechnete Strecke oder Schätzung. */
+const autoKm = r => r.anreiseKm || (strecke(r) && strecke(r).hinKm) || Math.max(50, Math.round(luftlinie(r) * 1.3 / 50) * 50);
+const rueckKm = r => r.anreiseKm || (strecke(r) && strecke(r).rueckKm) || autoKm(r);
+const kmGenau = r => !!r.anreiseKm || (strecke(r) !== null && !strecke(r).ungefaehr);
+const anreiseStunden = r => Math.round(!r.anreiseKm && strecke(r) ? strecke(r).hinMin / 60 : autoKm(r) / 90);
+const rueckStunden = r => Math.round(!r.anreiseKm && strecke(r) ? strecke(r).rueckMin / 60 : rueckKm(r) / 90);
+const kmPreis = r => r.verbrauch / 100 * SPRIT;
+const startText = r => (anreiseArt(r) === "flug" ? r.abreiseort : r.start ? r.start.ort : r.startort.trim());
+/** Die Anreise in einem Satzstück, für Überblick, Heft und Reiseexperten. */
+function anreiseText(r) {
+  const art = anreiseArt(r), ab = startText(r) ? ` ab ${startText(r)}` : "";
+  if (art === "auto") return `Eigenes Auto${ab}, ${kmGenau(r) ? "" : "ca. "}${zahl(autoKm(r))} km einfach${r.hinNaechte || r.rueckNaechte ? `, Zwischenübernachtungen: hin ${r.hinNaechte}, zurück ${r.rueckNaechte}` : ""}`;
+  if (art === "bahn") return `Bahn${ab}, ${WAHL.bahnKlasse[r.bahnKlasse]}, Umstiege: ${WAHL.umstiege[r.umstiege]}`;
+  return `Flug${ab}, ${WAHL.flugklasse[r.flugklasse]}, Umstiege: ${WAHL.umstiege[r.umstiege]}`;
+}
+/** Räumt auf, was zur gewählten Anreise nicht passt. */
+function anreiseAufraeumen(r) {
+  if (r.laender.length) r.anreiseMit = anreiseArt(r);
+  if (r.anreiseMit === "auto") return;
+  if (r.unterwegs === "eigenes") r.unterwegs = "offen";
+  for (const s of r.stationen) if (s.weiter === "eigenes") s.weiter = "offen";
+}
+/** Übliche Nächte unterwegs: Fernflug über Nacht, langer Autoweg mit Zwischenstopp. */
+function anreiseNaechte(r) {
+  const art = anreiseArt(r), n = !mitAuto(r) ? 1 : art === "auto" ? Math.min(2, Math.max(0, Math.ceil(anreiseStunden(r) / 10) - 1)) : art === "bahn" && luftlinie(r) > 1200 ? 1 : 0;
+  if (r.hinNaechte === n && r.rueckNaechte === n) return;
+  if (!r.stationen.length) return fluegeSetzen(r, n, n);
+  // Steht schon eine Route, bleiben die Nächte vor Ort, und die Reise wird länger oder kürzer.
+  const start = abfahrt(r);
+  r.hinNaechte = n; r.rueckNaechte = n;
+  if (r.mitAnreise) r.ankunft = tagPlus(start, n);
+}
+function anreiseWaehlen(r, art) {
+  r.anreiseMit = art;
+  if (art !== "flug" && !r.start) r.start = standardStart();
+  anreiseAufraeumen(r);
+  if (art === "auto") {
+    if (["offen", "mietwagen", "teilweise"].includes(r.unterwegs)) r.unterwegs = "eigenes";
+    for (const s of r.stationen) if (s.weiter === "mietwagen") s.weiter = "eigenes";
+  }
+  anreiseNaechte(r);
+}
+/** Welche Kacheln einer Gruppe zur Reise passen. */
+const passendeWahl = (r, gruppe) => Object.entries(WAHL[gruppe]).filter(([k]) => (gruppe === "anreiseMit" ? k !== "bahn" || mitBahn(r) : (gruppe === "unterwegs" || gruppe === "weiter") && k === "eigenes" ? anreiseArt(r) === "auto" : true));
+const postenName = (r, p) => (p === "flug" ? { flug: "Flüge", auto: "Anreise mit dem Auto", bahn: "Anreise mit der Bahn" }[anreiseArt(r)] : p === "auto" && eigenesVorOrt(r) ? "Auto vor Ort" : POSTEN[p]);
 
 // ---------- Grundlagen ----------
 const neueId = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
@@ -64,6 +125,7 @@ const monat = tag => new Intl.DateTimeFormat("de-DE", { month: "long", year: "nu
 // ---------- Reise ----------
 const LEERE_REISE = {
   name: "", variante: 0, schritt: 0, fertig: false, abreiseort: STANDARD_ABREISE, laender: [], region: "",
+  anreiseMit: "flug", startort: "", start: null, strecke: null, anreiseKm: null, anreiseMaut: null, verbrauch: 7, bahnKlasse: "zweite",
   hatDatum: false, ankunft: "", flexTage: 0, naechte: 14, mitAnreise: true, hinNaechte: 1, rueckNaechte: 1,
   reisende: [{ alter: null }, { alter: null }],
   budget: null, budgetArt: "gesamt", budgetMitFlug: true, waehrung: "EUR",
@@ -113,7 +175,7 @@ function reiseLesen(roh) {
   const start = flach(r.abreiseort.trim()), passt = ALLE_FLUGHAEFEN.filter(f => flach(f[1]) === start || flach(f[0]) === start);
   r.abreiseort = !start ? STANDARD_ABREISE : passt.length === 1 ? flughafenText(passt[0]) : r.abreiseort.trim();
   r.laender = r.laender.filter(c => c in RICHTWERTE);
-  for (const k of ["standard", "verpflegung", "unterwegs", "andereSeite", "umstiege", "flugklasse", "tempo", "budgetArt", "waehrung"]) r[k] = gueltig(k, r[k], LEERE_REISE[k]);
+  for (const k of ["anreiseMit", "bahnKlasse", "standard", "verpflegung", "unterwegs", "andereSeite", "umstiege", "flugklasse", "tempo", "budgetArt", "waehrung"]) r[k] = gueltig(k, r[k], LEERE_REISE[k]);
   r.unterkuenfte = r.unterkuenfte.filter(k => k in WAHL.unterkunft);
   r.interessen = r.interessen.filter(k => k in WAHL.interessen);
   r.regeln = r.regeln.filter(k => k in WAHL.regeln);
@@ -128,6 +190,12 @@ function reiseLesen(roh) {
   r.maxFahrstunden = ganz(r.maxFahrstunden, 1, 12, 4);
   r.budget = betrag(r.budget);
   r.maxProNacht = betrag(r.maxProNacht);
+  r.anreiseKm = r.anreiseKm ? Math.min(betrag(r.anreiseKm) || 0, 9999) || null : null;
+  r.anreiseMaut = betrag(r.anreiseMaut);
+  r.verbrauch = ganz(r.verbrauch, 3, 25, 7);
+  r.startort = r.startort.slice(0, 80);
+  r.start = startLesen(roh.start);
+  r.strecke = streckeLesen(roh.strecke);
   r.reisende = r.reisende.slice(0, 12).map(p => ({ alter: p && Number.isFinite(p.alter) ? ganz(p.alter, 0, 120, null) : null }));
   if (!r.reisende.length) r.reisende = [{ alter: null }];
   r.eigeneBetraege = Object.fromEntries(Object.entries(r.eigeneBetraege).filter(([k, v]) => k in POSTEN && betrag(v) !== null));
@@ -149,6 +217,7 @@ function reiseLesen(roh) {
     s.foto = fotoLesen(s.foto);
     return s;
   });
+  anreiseAufraeumen(r);
   return r;
 }
 
@@ -183,8 +252,13 @@ const budgetGesamt = r => (r.budget > 0 ? (r.budgetArt === "gesamt" ? r.budget :
 const verplant = r => r.stationen.reduce((s, x) => s + x.naechte, 0);
 const landVon = (r, s) => (r.laender.includes(s.land) ? s.land : r.laender[0] || "");
 const anreise = (r, i) => tagPlus(r.ankunft, r.stationen.slice(0, i).reduce((s, x) => s + x.naechte, 0));
-const willFahren = r => r.unterwegs === "mietwagen" || r.unterwegs === "teilweise";
-const faehrtSelbst = (r, s) => s.weiter === "mietwagen" || (s.weiter === "offen" && willFahren(r));
+const willMieten = r => r.unterwegs === "mietwagen" || r.unterwegs === "teilweise";
+const willFahren = r => willMieten(r) || r.unterwegs === "eigenes";
+const mietet = (r, s) => s.weiter === "mietwagen" || (s.weiter === "offen" && willMieten(r));
+const faehrtEigen = (r, s) => s.weiter === "eigenes" || (s.weiter === "offen" && r.unterwegs === "eigenes");
+const faehrtSelbst = (r, s) => mietet(r, s) || faehrtEigen(r, s);
+const jemandMietet = r => (r.stationen.length ? r.stationen.some(s => mietet(r, s)) : willMieten(r));
+const eigenesVorOrt = r => (r.stationen.length ? r.stationen.some(s => faehrtEigen(r, s)) : r.unterwegs === "eigenes");
 const jemandFaehrt = r => (r.stationen.length ? r.stationen.some(s => faehrtSelbst(r, s)) : willFahren(r));
 const fahrLaender = r => (r.stationen.length ? [...new Set(r.stationen.filter(s => faehrtSelbst(r, s)).map(s => landVon(r, s)).filter(Boolean))] : willFahren(r) ? r.laender : []);
 const reiseTitel = r => r.name.trim() || r.laender.map(landName).join(" und ") || "Neue Reise";
@@ -243,7 +317,7 @@ function stationAnlegen(r) {
   const s = { ...klon(LEERE_STATION), id: neueId() };
   s.naechte = Math.min(Math.max(r.naechte - verplant(r), 1), 3);
   s.land = letzte ? landVon(r, letzte) : r.laender[0] || "";
-  s.weiter = ["mietwagen", "fahrer", "oeffentlich"].includes(r.unterwegs) ? r.unterwegs : "offen";
+  s.weiter = ["eigenes", "mietwagen", "fahrer", "oeffentlich"].includes(r.unterwegs) ? r.unterwegs : "offen";
   r.stationen.push(s);
   return s;
 }
@@ -277,7 +351,9 @@ function etappenSchaetzen(r) {
   r.stationen.forEach((s, i) => {
     if (s.halbeStunden !== 0 && !s.geschaetzt) return;
     const a = ortVon(s.ortId), n = r.stationen[i + 1], b = n && ortVon(n.ortId);
-    const dauer = a && b && ["mietwagen", "fahrer", "offen"].includes(s.weiter) ? fahrzeit(a, b) : null;
+    const dauer = a && b && ["eigenes", "mietwagen", "fahrer", "offen"].includes(s.weiter) ? fahrzeit(a, b) : null;
+    const e = etappeVon(r, i);
+    if (e) { s.halbeStunden = Math.min(60, Math.max(1, Math.round(e.min / 30))); s.geschaetzt = true; return; }
     s.halbeStunden = Math.min(dauer || 0, 60);
     s.geschaetzt = dauer !== null;
   });
@@ -312,16 +388,26 @@ const autoPreis = c => (MIETWAGEN[c] || 45) + 25;
 const fahrerPreis = c => Math.min(250, Math.max(90, landWert(c).essen / 36 * 90));
 function flugPreis(r) {
   if (!r.laender.length) return 0;
-  const km = landWert(r.laender[0]).km, grund = km < 300 ? 0 : 150 + 0.085 * km;
+  const km = weitestes(r), grund = km < 300 ? 0 : 150 + 0.085 * km;
   if (!grund) return 0;
   return { economy: grund, beinfreiheit: grund + (km > 3000 ? 160 : 50), premium: grund * 1.8, business: grund * 3.3 }[r.flugklasse];
 }
 /** Eine Station zählt, wenn man so ankommt oder so weiterfährt. */
 const tageMit = (r, passt) => r.stationen.filter((s, i) => passt(s) || (i > 0 && passt(r.stationen[i - 1]))).map(s => ({ land: landVon(r, s), tage: s.naechte }));
 function autoTage(r) {
-  if (r.stationen.length) return tageMit(r, s => faehrtSelbst(r, s));
+  if (r.stationen.length) return tageMit(r, s => mietet(r, s));
   const teil = { mietwagen: 1, teilweise: 0.5 }[r.unterwegs] || 0;
   return teil ? naechteJeLand(r).map(x => ({ land: x.land, tage: x.tage * teil })) : [];
+}
+const eigenTage = r => (!eigenesVorOrt(r) ? 0 : r.stationen.length ? summe(tageMit(r, s => faehrtEigen(r, s)), x => x.tage) : r.naechte);
+const KM_VOR_ORT = 50, KM_AUSFLUG = 30; // Annahme: Kilometer am Tag mit dem eigenen Auto, ohne und mit bekannten Etappen
+const kmVorOrt = r => (!eigenTage(r) ? 0 : etappenKm(r) ? etappenKm(r) + KM_AUSFLUG * eigenTage(r) : KM_VOR_ORT * eigenTage(r));
+/** An- und Abreise für alle zusammen. */
+function anreisePreis(r) {
+  const art = anreiseArt(r);
+  if (art === "auto") return (autoKm(r) + rueckKm(r)) * kmPreis(r) + (r.anreiseMaut || 0) / KURS[r.waehrung] + (r.hinNaechte + r.rueckNaechte) * bettPreis(r, "DE") * zimmer(r);
+  if (art === "bahn") return luftlinie(r) * 2 * BAHN_KM * (r.bahnKlasse === "erste" ? 1.6 : 1) * koepfe(r, 0.5);
+  return flugPreis(r) * koepfe(r, 0.8);
 }
 const fahrerTage = r => (r.stationen.length ? tageMit(r, s => s.weiter === "fahrer") : r.unterwegs === "fahrer" ? naechteJeLand(r) : []);
 function wegePreis(r) {
@@ -336,10 +422,10 @@ function wegePreis(r) {
 }
 function richtwertEuro(r, p) {
   switch (p) {
-    case "flug": return flugPreis(r) * koepfe(r, 0.8);
+    case "flug": return anreisePreis(r);
     case "bett": return summe(naechteJeLand(r), x => x.tage * bettPreis(r, x.land)) * zimmer(r);
     case "essen": return summe(naechteJeLand(r), x => x.tage * essenPreis(r, x.land)) * koepfe(r, 0.5);
-    case "auto": return summe(autoTage(r), x => x.tage * autoPreis(x.land)) * (r.standard === "luxus" ? 1.6 : 1);
+    case "auto": return summe(autoTage(r), x => x.tage * autoPreis(x.land)) * (r.standard === "luxus" ? 1.6 : 1) + kmVorOrt(r) * kmPreis(r);
     case "fahrer": return summe(fahrerTage(r), x => x.tage * fahrerPreis(x.land));
     case "wege": return wegePreis(r) * koepfe(r, 0.8);
     case "erlebnis": return erlebnisPreis(r) * r.naechte * koepfe(r, 0.6);
@@ -378,10 +464,12 @@ function begruendung(r, p) {
   const g = e => geld(Math.round(e * KURS[r.waehrung]), r.waehrung), tage = l => summe(l, x => x.tage), nichts = "Nach deiner Route fällt hier nichts an.";
   const n = Math.max(tage(naechteJeLand(r)), 1);
   switch (p) {
-    case "flug": return `Richtwert: ca. ${g(flugPreis(r))} pro Erwachsenem hin und zurück, ${WAHL.flugklasse[r.flugklasse]}, geschätzt nach Entfernung ab Frankfurt.`;
+    case "flug": if (anreiseArt(r) === "auto") { const z = r.hinNaechte + r.rueckNaechte; return `Richtwert: ${zahl(autoKm(r) + rueckKm(r))} km hin und zurück bei ${r.verbrauch} Litern auf 100 km und ${SPRIT.toFixed(2).replace(".", ",")} € je Liter, das sind ca. ${g((autoKm(r) + rueckKm(r)) * kmPreis(r))} Sprit.${kmGenau(r) ? "" : " Die Strecke ist geschätzt."}${z ? ` Dazu ${z === 1 ? "eine Zwischenübernachtung" : `${z} Zwischenübernachtungen`}.` : ""} ${r.anreiseMaut ? "Maut und Fähre sind nach deiner Angabe drin." : "Maut, Vignetten und Fähre fehlen noch, trag sie bei der Anreise ein."}`; }
+      if (anreiseArt(r) === "bahn") return `Richtwert: ca. ${g(anreisePreis(r) / Math.max(koepfe(r, 0.5), 0.5))} pro Erwachsenem hin und zurück, ${WAHL.bahnKlasse[r.bahnKlasse]}. Das ist sehr grob nach Entfernung ${r.start ? "ab deiner Startadresse" : "ab Frankfurt"} gerechnet, Bahnpreise schwanken stark.`;
+      return `Richtwert: ca. ${g(flugPreis(r))} pro Erwachsenem hin und zurück, ${WAHL.flugklasse[r.flugklasse]}, geschätzt nach Entfernung ab Frankfurt.`;
     case "bett": return `Richtwert: im Schnitt ca. ${g(richtwertEuro(r, "bett") / zimmer(r) / n)} pro Zimmer und Nacht, ${zimmer(r)} Zimmer. Grundlage sind die amtlichen Auslandspauschalen 2026.`;
     case "essen": return `Richtwert: ca. ${g(richtwertEuro(r, "essen") / Math.max(koepfe(r, 0.5), 0.5) / n)} pro Erwachsenem und Tag. Grundlage sind die amtlichen Auslandspauschalen 2026.`;
-    case "auto": { const t = tage(autoTage(r)); return t ? `Richtwert: ${zahl(Math.round(t))} Tage zu je ca. ${g(richtwertEuro(r, "auto") / t)}, Vollkasko und Sprit eingerechnet.` : nichts; }
+    case "auto": { const t = tage(autoTage(r)), e = eigenTage(r), eigen = e ? `Eigenes Auto: ${zahl(Math.round(e))} Tage, ${etappenKm(r) ? `${zahl(etappenKm(r))} km zwischen den Stationen und angenommene ${KM_AUSFLUG} km am Tag für Ausflüge` : `angenommene ${KM_VOR_ORT} km am Tag`}, nur Sprit. Parken und Maut kommen extra.` : ""; return [t ? `Richtwert: ${zahl(Math.round(t))} Tage Mietwagen zu je ca. ${g((richtwertEuro(r, "auto") - kmVorOrt(r) * kmPreis(r)) / t)}, Vollkasko und Sprit eingerechnet.` : "", eigen].filter(Boolean).join(" ") || nichts; }
     case "fahrer": { const t = tage(fahrerTage(r)); return t ? `Richtwert: ${zahl(Math.round(t))} Tage zu je ca. ${g(richtwertEuro(r, "fahrer") / t)}. Das ist eine grobe Annahme, hol dir am besten ein Angebot.` : nichts; }
     case "wege": return wegePreis(r) ? `Richtwert: ca. ${g(wegePreis(r))} pro Erwachsenem für alle Strecken der Route.` : nichts;
     case "erlebnis": return `Richtwert: ca. ${g(erlebnisPreis(r))} pro Erwachsenem und Tag, für ${r.naechte} Tage.`;
@@ -396,7 +484,16 @@ function reiseCheck(r) {
   const l = [], dazu = (art, ziel, text) => l.push({ art, ziel, text });
   if (!r.laender.length) dazu("tipp", "ziel", "Wähle ein Reiseziel, dann prüft die App auch den Links- und Rechtsverkehr.");
   if (r.hatDatum && (r.mitAnreise ? abfahrt(r) : r.ankunft) < heute()) dazu("warnung", "zeit", "Der Termin liegt in der Vergangenheit.");
-  if (r.mitAnreise && r.regeln.includes("keinNachtflug") && r.hinNaechte + r.rueckNaechte > 0) dazu("tipp", "zeit", "Du willst keinen Nachtflug, kommst aber nicht am selben Tag an. Prüfe die Flugzeiten.");
+  if (anreiseArt(r) === "auto") {
+    const std = anreiseStunden(r), proTag = std / (r.hinNaechte + 1), nurFaehre = r.laender.filter(c => NUR_FAEHRE.has(c)).map(landName).join(", ");
+    if (proTag > 10) dazu("warnung", "zeit", `Die Anreise ist ${kmGenau(r) ? "" : "ca. "}${zahl(autoKm(r))} km lang, grob ${std} Stunden reine Fahrt. ${r.hinNaechte ? "Plane noch eine Zwischenübernachtung ein." : "Plane eine Zwischenübernachtung ein."}`);
+    if (rueckStunden(r) / (r.rueckNaechte + 1) > 10 && proTag <= 10) dazu("warnung", "zeit", `Die Heimreise ist ${kmGenau(r) ? "" : "ca. "}${zahl(rueckKm(r))} km lang, grob ${rueckStunden(r)} Stunden reine Fahrt. Plane dafür eine Zwischenübernachtung ein.`);
+    if (!r.start) dazu("tipp", "flug", "Gib deine Startadresse ein, dann rechnet die App die echten Straßenkilometer aus.");
+    if (nurFaehre) dazu("tipp", "flug", `Mit dem Auto geht es nur per Fähre nach: ${nurFaehre}. Früh buchen.`);
+    if (r.laender.includes("GB")) dazu("tipp", "flug", "Nach Großbritannien geht es mit Fähre oder Eurotunnel. Früh buchen.");
+    if (r.anreiseMaut === null && r.eigeneBetraege.flug === undefined && r.laender.some(c => c !== "DE")) dazu("tipp", "flug", "Maut und Vignetten sind noch nicht eingerechnet. Prüfe sie auch für die Länder auf dem Weg, z. B. Österreich oder die Schweiz.");
+  }
+  if (anreiseArt(r) === "flug" && r.mitAnreise && r.regeln.includes("keinNachtflug") && r.hinNaechte + r.rueckNaechte > 0) dazu("tipp", "zeit", "Du willst keinen Nachtflug, kommst aber nicht am selben Tag an. Prüfe die Flugzeiten.");
   if (r.laender.length > 1 && r.naechte / r.laender.length < 4) dazu("tipp", "zeit", `${r.laender.length} Länder in ${naechteText(r.naechte)} sind sportlich. Plane mehr Zeit oder weniger Länder ein.`);
 
   const fahrt = fahrLaender(r), links = fahrt.filter(c => LINKSVERKEHR.has(c)), namen = links.map(landName).join(", ");
@@ -405,15 +502,16 @@ function reiseCheck(r) {
     if (r.andereSeite === "nein") dazu("warnung", "unterwegs", `Linksverkehr in: ${namen}. Das hast du ausgeschlossen. Nimm dort einen Fahrer oder Guide, oder wähle ein anderes Ziel.`);
     else if (r.andereSeite === "ungern") dazu("tipp", "unterwegs", `Linksverkehr in: ${namen}. Prüfe, ob ein Fahrer für einzelne Strecken reicht.`);
     else dazu("tipp", "unterwegs", `Linksverkehr in: ${namen}. Plane den ersten Fahrtag kurz.`);
-    if (links.length < fahrt.length) dazu("tipp", "unterwegs", "Unterwegs wechselt die Straßenseite. Kläre auch, ob der Mietwagen über die Grenze darf.");
+    if (links.length < fahrt.length) dazu("tipp", "unterwegs", `Unterwegs wechselt die Straßenseite.${jemandMietet(r) ? " Kläre auch, ob der Mietwagen über die Grenze darf." : ""}`);
   }
   const alter = r.reisende.map(p => p.alter).filter(a => a !== null), gross = alter.filter(a => a >= 18);
-  if (jemandFaehrt(r) && alter.length === r.reisende.length) {
-    if (!gross.length) dazu("warnung", "reisende", "Mietwagen gewählt, aber niemand ist volljährig.");
+  if ((jemandFaehrt(r) || anreiseArt(r) === "auto") && alter.length === r.reisende.length) {
+    if (!gross.length) dazu("warnung", "reisende", "Auto gewählt, aber niemand ist volljährig.");
+    else if (!jemandMietet(r)) {}
     else if (gross.every(a => a < 25)) dazu("tipp", "reisende", "Alle Fahrer sind unter 25. Viele Vermieter verlangen dann einen Aufpreis.");
     else if (gross.every(a => a >= 70)) dazu("tipp", "reisende", "Einige Vermieter haben ein Höchstalter für Fahrer. Vor dem Buchen nachfragen.");
   }
-  if ((jemandFaehrt(r) || r.unterwegs === "fahrer" || r.stationen.some(s => s.weiter === "fahrer")) && alter.some(a => a < 12)) dazu("tipp", "reisende", "Kindersitz beim Auto gleich mitbestellen.");
+  if ((jemandMietet(r) || r.unterwegs === "fahrer" || r.stationen.some(s => s.weiter === "fahrer")) && alter.some(a => a < 12)) dazu("tipp", "reisende", "Kindersitz beim Auto gleich mitbestellen.");
 
   if (r.stationen.length) {
     const rest = r.naechte - verplant(r);

@@ -1,6 +1,6 @@
 // Oberfläche der App: Startseite, Fragen, Reise, Reiseexperte und Fotos.
 "use strict";
-const VERSION = "1.3";
+const VERSION = "1.5";
 
 const ZEICHEN = Object.fromEntries(Object.entries({
   zurueck: '<path d="M15 5l-7 7 7 7"/>', hoch: '<path d="M6 15l6-6 6 6"/>', runter: '<path d="M6 9l6 6 6-6"/>', weg: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -16,7 +16,7 @@ const FRAGEN = [
   ["budget", "Budget", "Was darf die Reise kosten?", "Noch unsicher? Lass das Feld leer und trag es später nach."],
   ["bett", "Übernachten", "Wie möchtest du übernachten?", "Wähle alles, was infrage kommt."],
   ["unterwegs", "Unterwegs vor Ort", "Wie bist du vor Ort unterwegs?", "Bei Mietwagen prüft die App den Links- und Rechtsverkehr am Ziel."],
-  ["flug", "Flug", "Was ist dir beim Flug wichtig?", "Reist du ohne Flug, geh einfach weiter."],
+  ["flug", "Anreise", "Wie soll die Anreise sein?", "Damit rechnet die App Kosten und Zeiten aus."],
   ["stil", "Interessen und Tempo", "Was willst du erleben?", "Wähle so viel, wie du magst."],
   ["regeln", "Reiseregeln", "Was muss auf jeden Fall passen?", "Wähle deine festen Regeln oder schreib eigene dazu."],
 ];
@@ -79,6 +79,7 @@ function zeigen() {
   document.title = r ? `${reiseTitel(r)} – FernSeiten` : "FernSeiten";
   if (blatt.open && blattBau) setzen(blatt, blattBau());
   if (r && ort.art === "reise") fotosErgaenzen(r);
+  if (r && (ort.art === "reise" || FRAGEN[ort.n][0] === "flug")) streckeErgaenzen(r);
 }
 // Solange jemand tippt, bleibt das Feld stehen: Sonst schließt sich auf iPhone und iPad die Tastatur.
 const tippt = () => document.activeElement.matches('input:not([type=checkbox]), textarea');
@@ -101,7 +102,7 @@ const rund = (a, zeichen, name, w = "", aus = false) => `<button class="rund" da
 /** Kacheln. feld zeigt auf die Reise, "s:0:weiter" auf eine Station. */
 const kacheln = (r, feld, gruppe, titel) => {
   const ist = holen(r, feld), viele = Array.isArray(ist);
-  return `<fieldset class="gruppe">${titel ? `<legend class="marke" style="margin-bottom:10px">${titel}</legend>` : ""}<div class="kacheln">${Object.entries(WAHL[gruppe]).map(([k, t]) => `<button class="kachel" id="k-${feld.replace(/:/g, "-")}-${k}" data-a="${viele ? "viele" : "eins"}" data-w="${feld}|${k}" aria-pressed="${viele ? ist.includes(k) : ist === k}">${esc(t)}</button>`).join("")}</div></fieldset>`;
+  return `<fieldset class="gruppe">${titel ? `<legend class="marke" style="margin-bottom:10px">${titel}</legend>` : ""}<div class="kacheln">${passendeWahl(r, gruppe).map(([k, t]) => `<button class="kachel" id="k-${feld.replace(/:/g, "-")}-${k}" data-a="${viele ? "viele" : "eins"}" data-w="${feld}|${k}" aria-pressed="${viele ? ist.includes(k) : ist === k}">${esc(t)}</button>`).join("")}</div></fieldset>`;
 };
 const zaehler = (feld, wert, name, min, max, text) => `<div class="zaehler"><span>${name}</span><div><button class="rund" id="z-${feld.replace(/:/g, "-")}-m" data-a="zaehlen" data-w="${feld}|-1" aria-label="${esc(name)}: weniger" ${wert <= min ? "disabled style='opacity:.35'" : ""}>−</button><b aria-live="polite">${text || zahl(wert)}</b><button class="rund" id="z-${feld.replace(/:/g, "-")}-p" data-a="zaehlen" data-w="${feld}|1" aria-label="${esc(name)}: mehr" ${wert >= max ? "disabled style='opacity:.35'" : ""}>+</button></div></div>`;
 const textfeld = (r, feld, name, beispiel = "", { art = "text", lang = false, hilfe = "" } = {}) => {
@@ -116,18 +117,20 @@ function holen(r, feld) {
   if (feld.startsWith("b:")) return r.eigeneBetraege[feld.slice(2)];
   return r[feld];
 }
-const GRENZEN = { naechte: [1, 180], flexTage: [0, 14], maxFahrstunden: [1, 12], "s.naechte": [1, 180], "s.halbeStunden": [0, 60] };
+const GRENZEN = { naechte: [1, 180], flexTage: [0, 14], maxFahrstunden: [1, 12], verbrauch: [3, 25], "s.naechte": [1, 180], "s.halbeStunden": [0, 60] };
 function ablegen(r, feld, wert) {
   if (feld.startsWith("s:")) {
     const [, i, k] = feld.split(":"), s = r.stationen[i];
     if (!s) return;
+    if (k === "ort" && wert !== s.ort) { s.breite = null; s.laenge = null; dauerLoeschen(r.stationen[i - 1]); dauerLoeschen(s); }
     s[k] = wert;
     if (k === "ort" && s.ortId && wert !== ortVon(s.ortId).name) { s.ortId = ""; s.foto = null; }
-    if (k === "weiter") { if (s.geschaetzt || !["mietwagen", "fahrer", "offen"].includes(wert)) dauerLoeschen(s); etappenSchaetzen(r); }
+    if (k === "weiter") { if (s.geschaetzt || !["eigenes", "mietwagen", "fahrer", "offen"].includes(wert)) dauerLoeschen(s); etappenSchaetzen(r); }
     if (k === "halbeStunden") s.geschaetzt = false;
     if (k === "land") { s.ortId = ""; s.ort = ""; s.foto = null; etappenSchaetzen(r); }
   } else if (feld.startsWith("p:")) r.reisende[feld.split(":")[1]].alter = wert === null ? null : Math.min(wert, 120);
   else if (feld.startsWith("b:")) { const k = feld.slice(2); if (wert === null) { delete r.eigeneBetraege[k]; r.bezahlt = r.bezahlt.filter(x => x !== k); } else r.eigeneBetraege[k] = wert; }
+  else if (feld === "anreiseMit") anreiseWaehlen(r, wert);
   else r[feld] = wert;
 }
 
@@ -163,25 +166,74 @@ const laenderListe = r => { const l = laenderSuche(laenderWort); return l.length
 
 function frageInhalt(r, k) {
   switch (k) {
-    case "ziel": return `<div class="gruppe"><span class="marke">Reiseziel</span>${r.laender.length ? `<div class="marken">${r.laender.map(c => `<button data-a="land" data-w="${c}" aria-label="${esc(landName(c))} entfernen">${esc(landName(c))}${ZEICHEN.weg}</button>`).join("")}</div>` : ""}<input type="search" id="laendersuche" placeholder="Land oder Insel suchen, z. B. Namibia oder Bali" value="${esc(laenderWort)}" aria-label="Land oder Insel suchen" autocomplete="off"><div class="laenderliste" id="laenderliste" data-roll="laender">${laenderListe(r)}</div></div>${textfeld(r, "region", "Region oder Insel", "z. B. Norden, Küste, Hochland")}<div class="feld"><span id="abflugname">Abreiseort</span><button class="kachel" id="abflug" data-a="abflug" aria-labelledby="abflugname abflug" aria-haspopup="dialog" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${esc(r.abreiseort)}</span><span style="width:20px;height:20px;flex:none;color:var(--zeichen)">${ZEICHEN.runter}</span></button></div>${textfeld(r, "name", "Name der Reise", "z. B. Winterflucht")}`;
+    case "ziel": return `<div class="gruppe"><span class="marke">Reiseziel</span>${r.laender.length ? `<div class="marken">${r.laender.map(c => `<button data-a="land" data-w="${c}" aria-label="${esc(landName(c))} entfernen">${esc(landName(c))}${ZEICHEN.weg}</button>`).join("")}</div>` : ""}<input type="search" id="laendersuche" placeholder="Land oder Insel suchen, z. B. Namibia oder Bali" value="${esc(laenderWort)}" aria-label="Land oder Insel suchen" autocomplete="off"><div class="laenderliste" id="laenderliste" data-roll="laender">${laenderListe(r)}</div></div>${textfeld(r, "region", "Region oder Insel", "z. B. Norden, Küste, Hochland")}${mitAuto(r) ? kacheln(r, "anreiseMit", "anreiseMit", "Wie reist ihr an?") : ""}${anreiseArt(r) !== "flug" ? startKnopf(r) : `<div class="feld"><span id="abflugname">Abreiseort</span><button class="kachel" id="abflug" data-a="abflug" aria-labelledby="abflugname abflug" aria-haspopup="dialog" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${esc(r.abreiseort)}</span><span style="width:20px;height:20px;flex:none;color:var(--zeichen)">${ZEICHEN.runter}</span></button></div>`}${textfeld(r, "name", "Name der Reise", "z. B. Winterflucht")}`;
     case "zeit": return zeitInhalt(r);
     case "reisende": return `<div class="stapel">${r.reisende.map((p, i) => `<div class="reihe" style="flex-wrap:nowrap;align-items:end"><div class="fuell">${textfeld(r, `p:${i}`, `Person ${i + 1}, Alter`, "Jahre", { art: "zahl" })}</div>${r.reisende.length > 1 ? rund("personWeg", "weg", `Person ${i + 1} entfernen`, i) : ""}</div>`).join("")}${r.reisende.length < 12 ? `<div>${knopf("personDazu", "Person hinzufügen")}</div>` : ""}</div>`;
     case "budget": return `${textfeld(r, "budget", "Betrag", "z. B. 6000", { art: "zahl" })}${kacheln(r, "budgetArt", "budgetArt", "Gilt für")}${schalter(r, "budgetMitFlug", "Anreise ist enthalten")}${kacheln(r, "waehrung", "waehrung", "Währung")}`;
     case "bett": return `${kacheln(r, "unterkuenfte", "unterkunft", "Art der Unterkunft")}${kacheln(r, "standard", "standard", "Standard")}${kacheln(r, "verpflegung", "verpflegung", "Verpflegung")}${textfeld(r, "maxProNacht", "Höchstpreis pro Zimmer und Nacht", "keine Grenze", { art: "zahl" })}`;
-    case "unterwegs": return `${kacheln(r, "unterwegs", "unterwegs", "Fortbewegung")}${willFahren(r) ? `${r.laender.some(c => LINKSVERKEHR.has(c)) || !r.laender.length ? kacheln(r, "andereSeite", "andereSeite", "Linksverkehr ist für mich") : ""}${zaehler("maxFahrstunden", r.maxFahrstunden, "Höchstens am Tag fahren", 1, 12, `${r.maxFahrstunden} Std.`)}${schalter(r, "automatik", "Nur mit Automatik")}` : ""}${r.laender.length ? `<p class="leise">${r.laender.map(c => `${esc(landName(c))}: ${LINKSVERKEHR.has(c) ? "Linksverkehr" : "Rechtsverkehr"}`).join(" · ")}</p>` : ""}`;
-    case "flug": return `${kacheln(r, "umstiege", "umstiege", "Umstiege")}${kacheln(r, "flugklasse", "flugklasse", "Klasse")}`;
+    case "unterwegs": return `${kacheln(r, "unterwegs", "unterwegs", "Fortbewegung")}${willFahren(r) ? `${r.laender.some(c => LINKSVERKEHR.has(c)) || !r.laender.length ? kacheln(r, "andereSeite", "andereSeite", "Linksverkehr ist für mich") : ""}${zaehler("maxFahrstunden", r.maxFahrstunden, "Höchstens am Tag fahren", 1, 12, `${r.maxFahrstunden} Std.`)}${willMieten(r) ? schalter(r, "automatik", "Nur mit Automatik") : ""}` : ""}${r.laender.length ? `<p class="leise">${r.laender.map(c => `${esc(landName(c))}: ${LINKSVERKEHR.has(c) ? "Linksverkehr" : "Rechtsverkehr"}`).join(" · ")}</p>` : ""}`;
+    case "flug": { const art = anreiseArt(r); return (mitAuto(r) ? kacheln(r, "anreiseMit", "anreiseMit", "Anreise mit") : "") + (art === "auto" ? `${startKnopf(r)}${r.start ? streckenTeil(r) : ""}${textfeld(r, "anreiseKm", "Andere Strecke einfach, in Kilometern", strecke(r) ? `${zahl(strecke(r).hinKm)} berechnet` : `ca. ${zahl(autoKm({ ...r, anreiseKm: null }))} geschätzt`, { art: "zahl", hilfe: "Nur ausfüllen, wenn du anders fährst als berechnet." })}${zaehler("verbrauch", r.verbrauch, "Verbrauch auf 100 km", 3, 25, `${r.verbrauch} l`)}${textfeld(r, "anreiseMaut", "Maut, Vignetten und Fähre, hin und zurück", "noch offen", { art: "zahl" })}<p class="leise">Grob ${mehr(anreiseStunden(r), "Stunde", "Stunden")} reine Fahrt je Richtung. ${r.hinNaechte || r.rueckNaechte ? `Zwischenübernachtungen: hin ${r.hinNaechte}, zurück ${r.rueckNaechte}. Ändern kannst du sie bei der Reisezeit.` : "Eine Zwischenübernachtung trägst du bei der Reisezeit ein."}</p>` : art === "bahn" ? `${startKnopf(r)}${kacheln(r, "umstiege", "umstiege", "Umstiege")}${kacheln(r, "bahnKlasse", "bahnKlasse", "Klasse")}` : `${kacheln(r, "umstiege", "umstiege", "Umstiege")}${kacheln(r, "flugklasse", "flugklasse", "Klasse")}`); }
     case "stil": return `${kacheln(r, "interessen", "interessen", "Interessen")}${kacheln(r, "tempo", "tempo", "Tempo")}`;
     default: return `${kacheln(r, "regeln", "regeln", "")}<div class="stapel">${r.eigeneRegeln.length ? `<div class="marken">${r.eigeneRegeln.map((t, i) => `<button data-a="regelWeg" data-w="${i}" aria-label="Regel entfernen: ${esc(t)}">${esc(t)}${ZEICHEN.weg}</button>`).join("")}</div>` : ""}<label class="feld"><span>Eigene Regel</span><input type="text" id="eigeneRegel" placeholder="z. B. höchstens drei Hotels" autocomplete="off"></label><div>${knopf("regelDazu", "Regel hinzufügen")}</div></div>`;
   }
 }
+const startKnopf = r => `<div class="feld"><span id="startname">Startadresse</span><button class="kachel" id="startadresse" data-a="start" aria-labelledby="startname startadresse" aria-haspopup="dialog" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${r.start ? esc(r.start.text) : "Adresse eingeben"}</span><span style="width:20px;height:20px;flex:none;color:var(--zeichen)">${ZEICHEN.runter}</span></button></div>`;
+let startSuche = { text: "", treffer: null, laeuft: false, fehler: "", merken: true };
+function startBlatt(r) {
+  const s = startSuche, standard = standardStart();
+  return blattForm("Startadresse", `<label class="feld"><span>Straße, Hausnummer und Ort</span><input type="text" id="startText" value="${esc(s.text)}" placeholder="z. B. Musterstr. 1, 50667 Köln" autocomplete="street-address" enterkeyhint="search"></label><div class="reihe">${knopf("startSuchen", s.laeuft ? "Suche läuft …" : "Adresse suchen", { klasse: "haupt", aus: s.laeuft })}${navigator.geolocation ? knopf("startHier", "Meinen Standort nehmen", { aus: s.laeuft }) : ""}</div>${s.fehler ? `<p class="fehler" role="alert">${esc(s.fehler)}</p>` : ""}
+${s.treffer ? `<section class="gruppe"><h3>${s.treffer.length ? "Welche ist richtig?" : "Nichts gefunden"}</h3>${s.treffer.length ? `<div class="stapel" style="gap:8px">${s.treffer.map((t, i) => `<button class="kachel" data-a="startNehmen" data-w="${i}">${esc(t.text)}</button>`).join("")}</div>` : `<p>Prüfe die Schreibweise oder lass die Hausnummer weg.</p>`}</section>` : ""}
+${standard && (!r.start || r.start.text !== standard.text) ? `<section class="gruppe"><h3>Dein Standard</h3><button class="kachel" data-a="startStandard">${esc(standard.text)}</button></section>` : ""}
+<label class="schalter"><span>Als Standard für neue Reisen merken</span><input type="checkbox" id="startMerken" ${s.merken ? "checked" : ""}></label>
+<p class="leise klein">Gespeichert wird die Adresse nur auf diesem Gerät. Zum Suchen geht sie einmal an den Kartendienst Photon von komoot, zum Rechnen geht der Kartenpunkt an den Routendienst der FOSSGIS. Im Magazin, beim Teilen und beim Reiseexperten steht nur der Ort.</p>${standard ? `<div><button class="link" data-a="startVergessen">Standardadresse löschen</button></div>` : ""}`);
+}
+function startSetzen(s) {
+  const r = hier(), m = $("#startMerken");
+  r.start = s; r.startort = "";
+  if (m ? m.checked : startSuche.merken) standardStartMerken(s);
+  streckenFehler.clear(); startSuche = { text: "", treffer: null, laeuft: false, fehler: "", merken: true };
+  etappenSchaetzen(r); sichern(r); blattZu(); zeigen();
+  const k = $("#startadresse"); if (k) k.focus({ preventScroll: true });
+}
+
+// ---------- Strecke mit dem eigenen Auto ----------
+const streckenFehler = new Map();
+let streckeUhr, streckeLaeuft = "";
+/** Rechnet im Hintergrund, sobald Startadresse oder Route sich geändert haben. */
+function streckeErgaenzen(r) {
+  clearTimeout(streckeUhr);
+  const k = streckenSchluessel(r);
+  if (!k || strecke(r) || streckenFehler.has(k) || streckeLaeuft || navigator.onLine === false) return;
+  streckeUhr = setTimeout(async () => {
+    streckeLaeuft = k;
+    try { const s = await streckeRechnen(r); if (s && s.schluessel === streckenSchluessel(r)) { r.strecke = s; etappenSchaetzen(r); if (!r.fertig && r.schritt < 2) anreiseNaechte(r); } }
+    catch (e) { streckenFehler.set(streckenSchluessel(r), e.message || "Das hat nicht geklappt."); }
+    streckeLaeuft = "";
+    if (reisen.includes(r)) { sichern(); if (ort.id === r.id) zeigenWennFrei(); }
+  }, 700);
+}
+const fahrText = min => { const h = Math.floor(min / 60), m = Math.round(min % 60 / 5) * 5; return m === 60 ? `${h + 1} Std.` : `${h ? `${h} Std.` : ""}${m || !h ? ` ${m} Min.` : ""}`.trim(); };
+function streckenTeil(r) {
+  if (anreiseArt(r) !== "auto") return "";
+  const kopf = `<h2>Eure Strecke</h2>`;
+  if (!r.start) return `<section class="stapel">${kopf}<p>Mit deiner Startadresse rechnet die App die Kilometer aus und zeigt die Route auf der Karte.</p><div>${knopf("start", "Startadresse eingeben", { klasse: "haupt" })}</div></section>`;
+  const s = strecke(r), fehler = streckenFehler.get(streckenSchluessel(r));
+  if (!s) return `<section class="stapel">${kopf}${fehler ? `<p class="fehler">${esc(fehler)}</p><div>${knopf("streckeNeu", "Noch mal rechnen")}</div>` : `<p class="leise" role="status">${navigator.onLine === false ? "Ohne Internet lässt sich die Strecke nicht berechnen." : "Strecke wird berechnet …"}</p>`}</section>`;
+  const breit = Math.min(Math.max(innerWidth - 40, 300), 820), vorOrt = etappenKm(r), l = autoKette(r).map(i => ({ i, p: lage(r.stationen[i]) })).filter(x => x.p), punkt = p => `${p.breite.toFixed(5)},${p.laenge.toFixed(5)}`;
+  const zeile = (a, km, min) => `<div><dt>${a}</dt><dd>${zahl(km)} km${min ? `, ${fahrText(min)}` : ""}</dd></div>`;
+  const google = l.length ? `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${punkt(r.start)}&destination=${punkt(l[l.length - 1].p)}${l.length > 1 ? `&waypoints=${l.slice(0, -1).slice(0, 9).map(x => punkt(x.p)).join("%7C")}` : ""}` : "";
+  return `<section class="stapel">${kopf}${landkarte(r, breit, Math.round(breit * (breit < 600 ? 1.05 : 0.62)))}<dl class="strecke">${zeile(`Hin${l.length ? ` nach ${esc(ortText(r.stationen[l[0].i]))}` : ""}`, s.hinKm, s.hinMin)}${vorOrt ? zeile("Zwischen den Stationen", vorOrt, s.etappen.reduce((n, e) => n + (e ? e.min : 0), 0)) : ""}${zeile("Zurück nach Hause", s.rueckKm, s.rueckMin)}${zeile("<b>Zusammen</b>", s.hinKm + vorOrt + s.rueckKm, 0)}</dl>
+<p class="leise klein">${s.ungefaehr ? "Gerechnet bis zur Mitte des Reiseziels. Mit der ersten Station wird es genau. " : ""}Reine Fahrzeit ohne Pausen und Stau. <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Fehler in der Karte melden</a>.${r.anreiseKm ? ` Bei den Kosten gilt deine eigene Angabe von ${zahl(r.anreiseKm)} km.` : ""}</p>${l.length ? `<div class="reihe"><a class="knopf" href="https://maps.apple.com/?dirflg=d&saddr=${punkt(r.start)}&daddr=${punkt(l[0].p)}" target="_blank" rel="noopener">Anreise in Apple Karten ${ZEICHEN.raus}</a><a class="knopf" href="${esc(google)}" target="_blank" rel="noopener">Route in Google Maps ${ZEICHEN.raus}</a></div>` : ""}</section>`;
+}
+
 function abflugBlatt(r) {
   const eigen = ALLE_FLUGHAEFEN.some(f => flughafenText(f) === r.abreiseort) ? "" : r.abreiseort;
   return blattForm("Abreiseort", `${Object.entries(FLUGHAEFEN).map(([gegend, l]) => `<section class="gruppe"><h3>${gegend}</h3><div class="kacheln">${l.map(f => `<button class="kachel" data-a="abflugWahl" data-w="${esc(flughafenText(f))}" aria-pressed="${flughafenText(f) === r.abreiseort}">${esc(f[1]).replace("/", "/<wbr>")} <span class="klein" style="opacity:.75">${f[0]}</span></button>`).join("")}</div></section>`).join("")}<section class="gruppe"><h3>Anderer Abreiseort</h3><input type="text" id="eigenerAbflug" value="${esc(eigen)}" placeholder="z. B. Brüssel oder Neuss" aria-label="Anderer Abreiseort" autocomplete="off"><div>${knopf("abflugEigen", "Übernehmen")}</div></section>`);
 }
 function zeitInhalt(r) {
-  const tage = reisetage(r), an = ["am selben Tag", "am nächsten Tag", "zwei Tage später"];
-  const wann = (feld, name) => `<label class="feld"><span>${name}</span><select id="w-${feld}" data-flug="${feld}">${an.map((t, i) => `<option value="${i}" ${r[feld] === i ? "selected" : ""}>Ankunft ${t}</option>`).join("")}</select></label>`;
-  return `<fieldset class="gruppe"><legend class="marke" style="margin-bottom:10px">Zählen An- und Abreise zu deiner Reisedauer?</legend><div class="kacheln"><button class="kachel" data-a="anreiseZaehlt" data-w="1" aria-pressed="${r.mitAnreise}">Ja, Flugzeit zählt mit</button><button class="kachel" data-a="anreiseZaehlt" data-w="0" aria-pressed="${!r.mitAnreise}">Nein, nur Nächte vor Ort</button></div></fieldset>
+  const tage = reisetage(r), an = anreiseArt(r) === "auto" ? ["in einem Rutsch", "mit einer Zwischenübernachtung", "mit zwei Zwischenübernachtungen"] : ["Ankunft am selben Tag", "Ankunft am nächsten Tag", "Ankunft zwei Tage später"];
+  const wann = (feld, name) => `<label class="feld"><span>${name}</span><select id="w-${feld}" data-flug="${feld}">${an.map((t, i) => `<option value="${i}" ${r[feld] === i ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+  return `<fieldset class="gruppe"><legend class="marke" style="margin-bottom:10px">Zählen An- und Abreise zu deiner Reisedauer?</legend><div class="kacheln"><button class="kachel" data-a="anreiseZaehlt" data-w="1" aria-pressed="${r.mitAnreise}">Ja, der Weg zählt mit</button><button class="kachel" data-a="anreiseZaehlt" data-w="0" aria-pressed="${!r.mitAnreise}">Nein, nur Nächte vor Ort</button></div></fieldset>
 ${r.mitAnreise ? zaehler("reisetage", tage, "Reisetage, Haustür zu Haustür", minReisetage(r), 180) + `<div class="kacheln" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${wann("hinNaechte", "Hinreise")}${wann("rueckNaechte", "Rückreise")}</div>` : zaehler("naechte", r.naechte, "Nächte vor Ort", 1, 180)}
 <div class="grosszahl"><b>${r.naechte}</b><span>${r.naechte === 1 ? "Nacht" : "Nächte"} vor Ort${r.mitAnreise ? `, ${tage} Reisetage mit An- und Abreise` : ""}</span></div>
 ${schalter(r, "hatDatum", "Termin steht schon fest")}${r.hatDatum ? `<label class="feld"><span>${r.mitAnreise ? "Abreise zu Hause" : "Erste Nacht vor Ort"}</span><input type="date" id="datum" data-datum value="${r.mitAnreise ? abfahrt(r) : r.ankunft}"></label><p class="leise">${r.mitAnreise ? `Wieder zu Hause am ${datum(heimkehr(r), true)}. Vor Ort vom ${datum(r.ankunft)} bis ${datum(abreiseVorOrt(r), true)}.` : `Letzter Tag vor Ort: ${datum(abreiseVorOrt(r), true)}.`}</p>${zaehler("flexTage", r.flexTage, "Flexibel", 0, 14, r.flexTage ? `± ${mehr(r.flexTage, "Tag", "Tage")}` : "fest")}` : ""}`;
@@ -198,19 +250,19 @@ const checkListe = l => (l.length ? `<section class="stapel"><h2>Reise-Check</h2
 
 function routeInhalt(r) {
   const v = verplant(r), rest = r.naechte - v, ganze = Math.max(v, r.naechte);
-  if (!r.stationen.length) return `<section class="stapel"><h2>Stell dir deine Route zusammen</h2><p>Ort für Ort, so lange du willst, in jeder Reihenfolge. ${ORTE.some(o => r.laender.includes(o.land)) ? "Die App schlägt dir passende Orte vor." : "Oder lass dir vom Reiseexperten eine erste Route vorschlagen."}</p><div class="reihe">${knopf("stationNeu", "Erste Station anlegen", { klasse: "haupt" })}${knopf("aufgabe", "Reiseexperten fragen", { w: "route" })}</div></section>${checkListe(reiseCheck(r))}`;
-  const plan = karte(r, 678, 380);
+  if (!r.stationen.length) return `<section class="stapel"><h2>Stell dir deine Route zusammen</h2><p>Ort für Ort, so lange du willst, in jeder Reihenfolge. ${ORTE.some(o => r.laender.includes(o.land)) ? "Die App schlägt dir passende Orte vor." : "Oder lass dir vom Reiseexperten eine erste Route vorschlagen."}</p><div class="reihe">${knopf("stationNeu", "Erste Station anlegen", { klasse: "haupt" })}${knopf("aufgabe", "Reiseexperten fragen", { w: "route" })}</div></section>${streckenTeil(r)}${checkListe(reiseCheck(r))}`;
+  const plan = anreiseArt(r) === "auto" ? "" : karte(r, 678, 380);
   return `<section><div class="grosszahl"><b>${v}</b><span>von ${mehr(r.naechte, "Nacht", "Nächten")} verplant</span></div><div class="naechte" aria-hidden="true">${r.stationen.map(s => `<i style="width:${s.naechte / ganze * 100}%"></i>`).join("")}</div>${rest < 0 ? `<button class="link" data-a="dauerAnpassen">Reisedauer auf ${naechteText(v)} setzen</button>` : ""}</section>
 <section class="stapel" style="gap:0">${r.stationen.map((s, i) => `<div class="station">${fotoFlaeche(s.foto, motivVon(r, s), { klein: true })}<button class="auf" data-a="station" data-w="${i}"><b><span class="nr">${i + 1}</span> ${esc(ortText(s))}</b><span class="leise klein">${naechteText(s.naechte)}, ${tageText(r, i)}</span>${s.unterkunft ? `<span class="klein">${esc(s.unterkunft)}</span>` : ""}</button><div class="ordnen">${rund("schieben", "hoch", `${ortText(s)} nach vorn schieben`, `${i}|-1`, i === 0)}${rund("schieben", "runter", `${ortText(s)} nach hinten schieben`, `${i}|1`, i === r.stationen.length - 1)}</div></div><div class="etappe">${esc(etappenText(r, i))}${i === r.stationen.length - 1 ? " zur Abreise" : ""}</div>`).join("")}
-${r.stationen.length < 30 ? knopf("stationNeu", "Station hinzufügen", { klasse: "haupt breit" }) : ""}</section>${plan ? `<section class="stapel"><h2>Lageskizze</h2><div class="karte">${plan.replace(/width="\d+" height="\d+" style="/, 'style="width:100%;height:auto;')}</div></section>` : ""}${checkListe(reiseCheck(r))}`;
+${r.stationen.length < 30 ? knopf("stationNeu", "Station hinzufügen", { klasse: "haupt breit" }) : ""}</section>${plan ? `<section class="stapel"><h2>Lageskizze</h2><div class="karte">${plan.replace(/width="\d+" height="\d+" style="/, 'style="width:100%;height:auto;')}</div></section>` : ""}${streckenTeil(r)}${checkListe(reiseCheck(r))}`;
 }
 
 let postenAuf = "";
 function kostenInhalt(r) {
   if (!r.laender.length) return `<p>Wähle zuerst ein Reiseziel, dann rechnet die App die Kosten grob aus.</p><div>${knopf("frage", "Reiseziel wählen", { w: "0", klasse: "haupt" })}</div>`;
   const k = kosten(r), max = Math.max(...k.werte.map(w => w.betrag), 1), b = budgetGesamt(r), a = anteilBudget(r, k), g = n => geld(n, r.waehrung);
-  return `<section class="stapel" style="gap:6px"><div class="grosszahl"><b>${k.geschaetzt ? "ca. " : ""}${g(k.gesamt)}</b><span>${g(Math.round(k.gesamt / personen(r)))} pro Person</span></div>${k.geschaetzt ? `<p class="leise">Wahrscheinlich ${g(k.unten)} bis ${g(k.oben)}</p>` : ""}${b ? `<p style="font-weight:600" class="${a > b ? "fehler" : ""}">${g(Math.abs(b - a))} ${a > b ? "über" : "unter"} deinem Budget von ${g(b)}${r.budgetMitFlug ? "" : " (ohne Flüge)"}</p>` : ""}${k.bezahlt ? `<p>Bezahlt: ${g(k.bezahlt)}, noch offen: ${g(k.gesamt - k.bezahlt)}</p>` : ""}</section>
-<section>${k.werte.map(w => { const stationsweise = w.p === "bett" && r.stationen.length, echt = !w.geschaetzt && w.betrag > 0; return `<details class="posten" data-posten="${w.p}" ${postenAuf === w.p ? "open" : ""}><summary><span class="zeile"><span>${POSTEN[w.p]}</span><span>${w.geschaetzt ? "ca. " : ""}${g(w.betrag)}</span></span><span class="mass"><i class="${echt ? "echt" : ""}" style="width:${w.betrag / max * 100}%"></i></span></summary><div class="innen"><p class="leise klein">${esc(begruendung(r, w.p))}</p>${stationsweise ? `<p class="klein">Trag je Station den Preis für den ganzen Aufenthalt ein. Wo du nichts einträgst, gilt der Richtwert.</p>${r.stationen.map((s, i) => `<div class="stapel" style="gap:2px">${textfeld(r, `s:${i}:kosten`, `${esc(ortText(s))}, ${naechteText(s.naechte)}`, `ca. ${zahl(richtwertBett(r, s))}`, { art: "zahl" })}${s.kosten !== null ? schalter(r, `s:${i}:bezahlt`, "Schon bezahlt") : ""}</div>`).join("")}` : `${textfeld(r, "b:" + w.p, "Echter Preis für alle zusammen", "leer lassen für Richtwert", { art: "zahl" })}${r.eigeneBetraege[w.p] !== undefined && w.p !== "reserve" ? `<label class="schalter"><span>Schon bezahlt</span><input type="checkbox" id="bz-${w.p}" data-bezahlt="${w.p}" ${r.bezahlt.includes(w.p) ? "checked" : ""}></label>` : ""}`}</div></details>`; }).join("")}</section>
+  return `<section class="stapel" style="gap:6px"><div class="grosszahl"><b>${k.geschaetzt ? "ca. " : ""}${g(k.gesamt)}</b><span>${g(Math.round(k.gesamt / personen(r)))} pro Person</span></div>${k.geschaetzt ? `<p class="leise">Wahrscheinlich ${g(k.unten)} bis ${g(k.oben)}</p>` : ""}${b ? `<p style="font-weight:600" class="${a > b ? "fehler" : ""}">${g(Math.abs(b - a))} ${a > b ? "über" : "unter"} deinem Budget von ${g(b)}${r.budgetMitFlug ? "" : " (ohne Anreise)"}</p>` : ""}${k.bezahlt ? `<p>Bezahlt: ${g(k.bezahlt)}, noch offen: ${g(k.gesamt - k.bezahlt)}</p>` : ""}</section>
+<section>${k.werte.map(w => { const stationsweise = w.p === "bett" && r.stationen.length, echt = !w.geschaetzt && w.betrag > 0; return `<details class="posten" data-posten="${w.p}" ${postenAuf === w.p ? "open" : ""}><summary><span class="zeile"><span>${postenName(r, w.p)}</span><span>${w.geschaetzt ? "ca. " : ""}${g(w.betrag)}</span></span><span class="mass"><i class="${echt ? "echt" : ""}" style="width:${w.betrag / max * 100}%"></i></span></summary><div class="innen"><p class="leise klein">${esc(begruendung(r, w.p))}</p>${stationsweise ? `<p class="klein">Trag je Station den Preis für den ganzen Aufenthalt ein. Wo du nichts einträgst, gilt der Richtwert.</p>${r.stationen.map((s, i) => `<div class="stapel" style="gap:2px">${textfeld(r, `s:${i}:kosten`, `${esc(ortText(s))}, ${naechteText(s.naechte)}`, `ca. ${zahl(richtwertBett(r, s))}`, { art: "zahl" })}${s.kosten !== null ? schalter(r, `s:${i}:bezahlt`, "Schon bezahlt") : ""}</div>`).join("")}` : `${textfeld(r, "b:" + w.p, "Echter Preis für alle zusammen", "leer lassen für Richtwert", { art: "zahl" })}${r.eigeneBetraege[w.p] !== undefined && w.p !== "reserve" ? `<label class="schalter"><span>Schon bezahlt</span><input type="checkbox" id="bz-${w.p}" data-bezahlt="${w.p}" ${r.bezahlt.includes(w.p) ? "checked" : ""}></label>` : ""}`}</div></details>`; }).join("")}</section>
 <p class="leise klein">Richtwerte sind grobe Schätzungen und können deutlich abweichen, vor allem in der Hochsaison. Tippe einen Posten an und trag echte Preise ein, dann wird die Summe genauer.</p>`;
 }
 
@@ -251,13 +303,13 @@ function expertenInhalt(r) {
 function angabenInhalt(r) {
   const l = (g, k) => k.map(x => WAHL[g][x]).join(", "), alter = r.reisende.map(p => p.alter).filter(a => a !== null);
   const werte = {
-    ziel: `${r.laender.map(landName).join(", ") || "noch offen"}${r.region ? `, ${r.region}` : ""}${r.abreiseort ? `, ab ${r.abreiseort}` : ""}`,
+    ziel: `${r.laender.map(landName).join(", ") || "noch offen"}${r.region ? `, ${r.region}` : ""}${startText(r) ? `, ab ${startText(r)}` : ""}`,
     zeit: `${zeitraumText(r)}, ${dauerText(r)}${r.mitAnreise ? `, davon ${naechteText(r.naechte)} vor Ort` : ""}`,
     reisende: mehr(personen(r), "Person", "Personen") + (alter.length ? `, Alter: ${alter.join(", ")}` : ""),
     budget: budgetGesamt(r) ? `${geld(r.budget, r.waehrung)} ${r.budgetArt === "gesamt" ? "für alle zusammen" : "pro Person"}, Anreise ${r.budgetMitFlug ? "enthalten" : "kommt extra"}` : "noch offen",
     bett: [l("unterkunft", r.unterkuenfte), WAHL.standard[r.standard], `Verpflegung: ${WAHL.verpflegung[r.verpflegung]}`, r.maxProNacht && `höchstens ${geld(r.maxProNacht, r.waehrung)} pro Nacht`].filter(Boolean).join(", "),
     unterwegs: WAHL.unterwegs[r.unterwegs] + (willFahren(r) ? `, höchstens ${r.maxFahrstunden} Std. am Tag` : ""),
-    flug: `${WAHL.flugklasse[r.flugklasse]}, Umstiege: ${WAHL.umstiege[r.umstiege]}`,
+    flug: anreiseText(r),
     stil: [l("interessen", r.interessen), WAHL.tempo[r.tempo]].filter(Boolean).join(", "),
     regeln: [...r.regeln.map(k => WAHL.regeln[k]), ...r.eigeneRegeln].join(", ") || "keine",
   };
@@ -266,7 +318,7 @@ function angabenInhalt(r) {
 
 function vergleichBlatt(r) {
   const v = reisen.filter(x => x.gruppe === r.gruppe).sort((a, b) => a.variante - b.variante);
-  const z = [["Ziel", x => x.laender.map(landName).join(", ") || "offen"], ["Zeitraum", zeitraumText], ["Nächte vor Ort", x => String(x.naechte)], ["Stationen", x => x.stationen.map(ortsName).join(", ") || "keine"], ["Unterwegs", x => WAHL.unterwegs[x.unterwegs]], ["Standard", x => WAHL.standard[x.standard]], ["Flugklasse", x => WAHL.flugklasse[x.flugklasse]], ["Kosten", x => (x.laender.length ? `ca. ${geld(kosten(x).gesamt, x.waehrung)}` : "offen")], ["Pro Person", x => (x.laender.length ? `ca. ${geld(Math.round(kosten(x).gesamt / personen(x)), x.waehrung)}` : "offen")]];
+  const z = [["Ziel", x => x.laender.map(landName).join(", ") || "offen"], ["Zeitraum", zeitraumText], ["Nächte vor Ort", x => String(x.naechte)], ["Stationen", x => x.stationen.map(ortsName).join(", ") || "keine"], ["Unterwegs", x => WAHL.unterwegs[x.unterwegs]], ["Standard", x => WAHL.standard[x.standard]], ["Anreise", x => anreiseText(x)], ["Kosten", x => (x.laender.length ? `ca. ${geld(kosten(x).gesamt, x.waehrung)}` : "offen")], ["Pro Person", x => (x.laender.length ? `ca. ${geld(Math.round(kosten(x).gesamt / personen(x)), x.waehrung)}` : "offen")]];
   const anders = z.filter(([, f]) => new Set(v.map(f)).size > 1);
   return blattForm("Varianten im Vergleich", anders.length ? `<div class="scroll"><table class="vergleich"><tr><th></th>${v.map(x => `<th>Variante ${buchstabe(x)}</th>`).join("")}</tr>${anders.map(([n, f]) => `<tr><th>${n}</th>${v.map(x => `<td>${esc(f(x))}</td>`).join("")}</tr>`).join("")}</table></div><p class="leise klein">Hier steht nur, was sich unterscheidet.</p>` : `<p>Die Varianten sind noch gleich. Ändere bei einer etwas, dann siehst du hier den Unterschied.</p>`);
 }
@@ -288,7 +340,7 @@ ${r.laender.length > 1 ? `<label class="feld"><span>Land</span><select id="stati
 ${wahl}${liste}${textfeld(r, `s:${i}:ort`, alle.length ? "Oder eigener Ort" : "Ort", "z. B. Swakopmund")}
 ${zaehler(`s:${i}:naechte`, s.naechte, "Nächte an diesem Ort", 1, 180)}${rest > 0 && s.ort ? `<button class="link" data-a="restHier">Restliche ${naechteText(rest)} hier bleiben</button>` : ""}
 ${textfeld(r, `s:${i}:unterkunft`, "Name der Unterkunft", "falls schon bekannt")}
-${kacheln(r, `s:${i}:weiter`, "weiter", i === r.stationen.length - 1 ? "Zurück zum Flughafen oder nach Hause" : "Weiter zur nächsten Station")}
+${kacheln(r, `s:${i}:weiter`, "weiter", i === r.stationen.length - 1 ? anreiseArt(r) === "flug" ? "Zurück zum Flughafen" : "Zurück nach Hause" : "Weiter zur nächsten Station")}
 ${zaehler(`s:${i}:halbeStunden`, s.halbeStunden, s.geschaetzt ? "Dauer der Etappe, geschätzt" : "Dauer der Etappe", 0, 60, s.halbeStunden ? stundenText(s.halbeStunden) : "offen")}
 ${textfeld(r, `s:${i}:notiz`, "Notiz", "z. B. Bootstour früh buchen", { lang: true })}
 <details class="mehr" ${s.heftText ? "open" : ""}><summary>Text für das Magazin</summary>${textfeld(r, `s:${i}:heftText`, "Artikel", "z. B. worauf ihr euch hier freut", { lang: true })}${s.tipps.length ? `<p class="klein" style="margin-top:10px">Tipps: ${esc(s.tipps.join(" · "))} <button class="link" data-a="tippsWeg">Tipps entfernen</button></p>` : ""}</details>
@@ -386,6 +438,7 @@ const durch = async (bytes, strom) => new Uint8Array(await new Response(new Blob
 async function verpacken(r) {
   const k = klon(r);
   if (k.titelfoto && k.titelfoto.eigen) k.titelfoto = null;
+  k.start = startGrob(k.start); k.strecke = null;
   k.stationen.forEach(s => { if (s.foto && s.foto.eigen) s.foto = null; });
   const roh = new TextEncoder().encode(JSON.stringify(k));
   return window.CompressionStream ? "FS1." + b64(await durch(roh, new CompressionStream("deflate"))) : "FS0." + b64(roh);
@@ -438,8 +491,8 @@ const aktionen = {
   hinweis(z) { const n = FRAGEN.findIndex(f => f[0] === z); n >= 0 ? aktionen.frage(n) : aktionen.reiter(z); },
   frageWeiter() { const r = hier(), n = ort.n + 1; if (n >= FRAGEN.length) { r.fertig = true; r.schritt = 0; sichern(r); gehe(`reise/${r.id}/route`); } else { if (!r.fertig) r.schritt = n; sichern(r); gehe(`reise/${r.id}/frage/${n}`); } },
   frageZurueck() { gehe(`reise/${ort.id}/frage/${ort.n - 1}`); },
-  land(c) { const r = hier(); r.laender = r.laender.includes(c) ? r.laender.filter(x => x !== c) : [...r.laender, c]; if (!r.fertig || !r.stationen.length) r.titelfoto = null; laenderWort = ""; fertigAendern(r); },
-  eins(w) { const r = hier(), [f, k] = w.split("|"); ablegen(r, f, k); fertigAendern(r); },
+  land(c) { const r = hier(); r.laender = r.laender.includes(c) ? r.laender.filter(x => x !== c) : [...r.laender, c]; if (!r.fertig || !r.stationen.length) r.titelfoto = null; laenderWort = ""; const art = r.anreiseMit; anreiseAufraeumen(r); if (!r.fertig || art !== r.anreiseMit) anreiseNaechte(r); fertigAendern(r); },
+  eins(w) { const r = hier(), [f, k] = w.split("|"); ablegen(r, f, k); fertigAendern(r); if (f === "anreiseMit" && anreiseArt(r) !== "flug" && !r.start) aktionen.start(); },
   viele(w) { const r = hier(), [f, k] = w.split("|"), l = holen(r, f); ablegen(r, f, l.includes(k) ? l.filter(x => x !== k) : [...l, k]); fertigAendern(r); },
   zaehlen(w) {
     const r = hier(), [f, d] = w.split("|"), n = +d;
@@ -447,6 +500,26 @@ const aktionen = {
     else { const [min, max] = GRENZEN[f.startsWith("s:") ? "s." + f.split(":")[2] : f]; ablegen(r, f, Math.min(max, Math.max(min, holen(r, f) + n))); }
     fertigAendern(r);
   },
+  start() { const r = hier(); startSuche = { text: r.start ? r.start.text : r.startort, treffer: null, laeuft: false, fehler: "", merken: true }; blattAuf(() => startBlatt(hier())); if (!r.start) $("#startText").focus(); },
+  async startSuchen() {
+    const f = $("#startText"), text = f.value.trim();
+    if (!text) return f.focus();
+    f.blur(); Object.assign(startSuche, { text, treffer: null, laeuft: true, fehler: "", merken: $("#startMerken").checked });
+    const neu = () => { if (blatt.open && $("#startText")) setzen(blatt, startBlatt(hier())); };
+    neu();
+    try { startSuche.treffer = await adressenSuchen(text); } catch { startSuche.fehler = navigator.onLine === false ? "Du bist offline. Für die Suche braucht die App Internet." : "Die Adresssuche antwortet gerade nicht. Versuch es später noch mal oder nimm deinen Standort."; }
+    startSuche.laeuft = false; neu();
+  },
+  startNehmen(i) { startSetzen(startLesen(startSuche.treffer[i])); },
+  startStandard() { startSuche.merken = true; startSetzen(standardStart()); },
+  startVergessen() { standardStartMerken(null); melden("Die Standardadresse ist gelöscht. Reisen behalten ihre Startadresse."); setzen(blatt, startBlatt(hier())); },
+  startHier() {
+    const name = $("#startText").value.trim(), zeig = () => { if (blatt.open && $("#startText")) setzen(blatt, startBlatt(hier())); };
+    Object.assign(startSuche, { text: name, laeuft: true, fehler: "", treffer: null, merken: $("#startMerken").checked }); zeig();
+    navigator.geolocation.getCurrentPosition(p => { startSuche.laeuft = false; if (!blatt.open) return; const o = name.replace(/^.*\d{4,5}\s+/, "").split(",").pop().trim(); startSetzen(startLesen({ text: name || "Mein Standort", ort: /\d/.test(o) ? "" : o, breite: p.coords.latitude, laenge: p.coords.longitude })); },
+      () => { Object.assign(startSuche, { laeuft: false, fehler: "Der Standort ist nicht freigegeben. Erlaube ihn in den Einstellungen oder such die Adresse." }); zeig(); }, { timeout: 15000, maximumAge: 600000 });
+  },
+  streckeNeu() { streckenFehler.clear(); zeigen(); },
   abflug() { blattAuf(() => abflugBlatt(hier())); },
   abflugWahl(w) { const r = hier(); r.abreiseort = w; sichern(r); blattZu(); zeigen(); $("#abflug").focus({ preventScroll: true }); },
   abflugEigen() { const f = $("#eigenerAbflug"), t = f.value.trim().slice(0, 80); if (t) aktionen.abflugWahl(t); else f.focus(); },
@@ -568,7 +641,7 @@ document.addEventListener("change", async e => {
   setTimeout(zeigenWennFrei, 180);
 });
 document.addEventListener("submit", e => { e.preventDefault(); if (e.target.dataset.form === "fotosuche") { const w = $("#fotowort").value.trim(); if (w) { fotoZiel.wort = w; fotosZeigen(hier(), [w]); } } });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "eigeneRegel") aktionen.regelDazu(); else if (e.key === "Enter" && e.target.id === "eigenerAbflug") aktionen.abflugEigen(); else if (e.key === "Enter" && e.target.id === "packNeu") aktionen.packDazu(); else if (e.key === "Enter" && e.target.matches("input[data-feld]")) e.target.blur(); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "eigeneRegel") aktionen.regelDazu(); else if (e.key === "Enter" && e.target.id === "eigenerAbflug") aktionen.abflugEigen(); else if (e.key === "Enter" && e.target.id === "packNeu") aktionen.packDazu(); else if (e.key === "Enter" && e.target.id === "startText") aktionen.startSuchen(); else if (e.key === "Enter" && e.target.matches("input[data-feld]")) e.target.blur(); });
 document.addEventListener("toggle", e => { if (e.target.dataset && e.target.dataset.posten) { if (e.target.open) { postenAuf = e.target.dataset.posten; for (const d of app.querySelectorAll("details.posten[open]")) if (d !== e.target) d.open = false; } else if (postenAuf === e.target.dataset.posten) postenAuf = ""; } }, true);
 addEventListener("hashchange", lesen);
 addEventListener("online", zeigenWennFrei);

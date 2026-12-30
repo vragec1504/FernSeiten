@@ -19,14 +19,13 @@ function reiseBeschreibung(r) {
   const alter = r.reisende.map(p => p.alter).filter(a => a !== null);
   const z = [
     `Reiseziel: ${r.laender.map(landName).join(", ") || "noch offen"}${r.region ? ` (${r.region})` : ""}`,
-    r.abreiseort && `Abreise von: ${r.abreiseort}`,
     `Dauer: ${naechteText(r.naechte)} vor Ort, mit An- und Abreise ${mehr(reisetage(r), "Reisetag", "Reisetage")}`,
     `Termin: ${r.hatDatum ? `erste Nacht vor Ort am ${datum(r.ankunft, true)}, letzter Tag vor Ort ${datum(abreiseVorOrt(r), true)}${r.flexTage ? `, plus/minus ${r.flexTage} Tage` : ""}` : "noch offen"}`,
     `Reisende: ${mehr(personen(r), "Person", "Personen")}${alter.length ? `, Alter ${alter.join(", ")}` : ""}`,
     budgetGesamt(r) && `Budget: ${geld(budgetGesamt(r), r.waehrung)} für alle zusammen, Anreise ${r.budgetMitFlug ? "enthalten" : "kommt extra"}`,
     `Übernachten: ${r.unterkuenfte.length ? liste("unterkunft", r.unterkuenfte) + ", " : ""}Standard ${WAHL.standard[r.standard]}, Verpflegung ${WAHL.verpflegung[r.verpflegung]}${r.maxProNacht ? `, höchstens ${geld(r.maxProNacht, r.waehrung)} pro Zimmer und Nacht` : ""}`,
     `Unterwegs: ${WAHL.unterwegs[r.unterwegs]}${willFahren(r) ? `, höchstens ${r.maxFahrstunden} Stunden Fahrt am Tag, Linksverkehr ${WAHL.andereSeite[r.andereSeite]}${r.automatik ? ", nur Automatik" : ""}` : ""}`,
-    `Flug: ${WAHL.flugklasse[r.flugklasse]}, Umstiege ${WAHL.umstiege[r.umstiege]}`,
+    `Anreise: ${anreiseText(r)}`,
     `Tempo: ${WAHL.tempo[r.tempo]}`,
     r.interessen.length && `Interessen: ${liste("interessen", r.interessen)}`,
     r.regeln.length + r.eigeneRegeln.length && `Feste Regeln: ${[...r.regeln.map(k => WAHL.regeln[k]), ...r.eigeneRegeln].join("; ")}`,
@@ -38,7 +37,7 @@ function reiseBeschreibung(r) {
 const NUR_JSON = "Antworte ausschließlich mit einem einzigen JSON-Block in genau diesem Aufbau, ohne Text davor oder danach, direkt im Chat und nicht als Datei oder eigenes Dokument. Verwende gerade Anführungszeichen für den JSON-Aufbau und keine Quellenverweise im Text.";
 
 function expertenFrage(r, aufgabe, eigene) {
-  const kopf = `Du bist der FernSeiten-Reiseexperte. Du planst seit vielen Jahren individuelle Fernreisen, keine Pauschalreisen, und denkst mit wie ein guter Freund mit Ortskenntnis. So arbeitest du:
+  const kopf = `Du bist der FernSeiten-Reiseexperte. Du planst seit vielen Jahren individuelle Reisen, keine Pauschalreisen, und denkst mit wie ein guter Freund mit Ortskenntnis. So arbeitest du:
 - Unsere Angaben und festen Regeln gehen vor. Lässt sich etwas nicht einhalten, sag es, statt es zu übergehen.
 - Lieber weniger Orte mit Zeit zum Genießen als viele Haken auf einer Liste.
 - Rechne realistisch: Straßenzustand, Tageslicht, Fähr- und Flugzeiten, Klima im Reisemonat.
@@ -46,12 +45,12 @@ function expertenFrage(r, aufgabe, eigene) {
 - Sag Unbequemes direkt, zum Beispiel wenn Budget, Zeitraum oder Tempo nicht passen.
 
 Das ist unsere Reise:\n\n${reiseBeschreibung(r)}\n\n`;
-  if (aufgabe === "route") return kopf + `Aufgabe: Stelle eine Route zusammen, die genau ${naechteText(r.naechte)} füllt. Halte die festen Regeln und die Höchstfahrzeit ein, vermeide Zickzack und plane die letzte Nacht so, dass der Rückflug gut erreichbar ist. Nimm nur Orte, die es wirklich gibt. Passt etwas an unseren Angaben nicht zusammen, schreib es unter "hinweise".
+  if (aufgabe === "route") return kopf + `Aufgabe: Stelle eine Route zusammen, die genau ${naechteText(r.naechte)} füllt. Halte die festen Regeln und die Höchstfahrzeit ein, vermeide Zickzack und plane die letzte Nacht so, dass die Heimreise gut klappt.${anreiseArt(r) === "auto" ? " Wir kommen mit dem eigenen Auto. Nenne unter \"hinweise\" einen schönen Zwischenstopp auf dem Weg und was bei Maut, Vignetten, Umweltzonen und Fähren zu beachten ist." : anreiseArt(r) === "bahn" ? " Wir kommen mit der Bahn. Nenne unter \"hinweise\" eine sinnvolle Verbindung und wo ein Zwischenstopp lohnt." : ""} Nimm nur Orte, die es wirklich gibt. Passt etwas an unseren Angaben nicht zusammen, schreib es unter "hinweise".
 
 ${NUR_JSON}
-{"stationen":[{"ort":"Name des Orts","land":"Ländercode mit zwei Buchstaben, z. B. ${r.laender[0] || "NA"}","naechte":2,"breite":-22.56,"laenge":17.08,"weiter":"mietwagen","fahrstunden":4.5,"warum":"ein kurzer Satz"}],"hinweise":["wichtiger Hinweis, z. B. Regenzeit oder früh buchen"]}
+{"stationen":[{"ort":"Name des Orts","land":"Ländercode mit zwei Buchstaben, z. B. ${r.laender[0] || "NA"}","naechte":2,"breite":-22.56,"laenge":17.08,"weiter":"${anreiseArt(r) === "auto" ? "eigenes" : "mietwagen"}","fahrstunden":4.5,"warum":"ein kurzer Satz"}],"hinweise":["wichtiger Hinweis, z. B. Regenzeit oder früh buchen"]}
 
-"weiter" sagt, wie es zur nächsten Station geht: mietwagen, fahrer, flug, faehre oder oeffentlich. "fahrstunden" ist die reine Fahrzeit bis dorthin.`;
+"weiter" sagt, wie es zur nächsten Station geht: ${anreiseArt(r) === "auto" ? "eigenes (unser Auto), " : ""}mietwagen, fahrer, flug, faehre oder oeffentlich. "fahrstunden" ist die reine Fahrzeit bis dorthin.`;
   if (aufgabe === "unterkunft") return kopf + `Aufgabe: Schlage zu jeder Station zwei Unterkünfte vor, die zu Standard, Budget und Regeln passen. Prüfe mit der Websuche, dass es sie gibt und dass sie geöffnet sind. Bist du dir bei einem Haus nicht sicher, lass es weg. Preise nur als grobe Angabe pro Zimmer und Nacht in Euro.
 
 ${NUR_JSON}
@@ -110,7 +109,7 @@ function routeAusAntwort(r, j) {
     const o = katalogOrt(name, land);
     if (o) Object.assign(s, { ortId: o.id, ort: o.name });
     else if (Number.isFinite(+x.breite) && Number.isFinite(+x.laenge) && Math.abs(x.breite) <= 90 && Math.abs(x.laenge) <= 180) Object.assign(s, { breite: +x.breite, laenge: +x.laenge });
-    if (x.weiter in WAHL.weiter) s.weiter = x.weiter;
+    if (x.weiter in WAHL.weiter) s.weiter = x.weiter === "eigenes" && anreiseArt(neu) !== "auto" ? "offen" : x.weiter;
     const std = +x.fahrstunden;
     if (std > 0 && std <= 30) { s.halbeStunden = Math.max(1, Math.round(std * 2)); s.geschaetzt = true; }
     neu.stationen.push(s);

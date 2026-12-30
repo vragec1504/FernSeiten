@@ -92,16 +92,30 @@ function packliste(r) {
   const tage = Math.min(r.naechte + 1, 8), boot = r.unterkuenfte.includes("schiff") || r.stationen.some(s => s.weiter === "faehre");
   const D = "Dokumente und Geld", G = "Gesundheit", K = "Kleidung", T = "Technik", U = "Unterwegs", H = "Handgepäck";
 
+  const art = anreiseArt(r), auto = art === "auto";
   dazu(D, "pass", fern ? "Reisepass, Gültigkeit geprüft (oft noch 6 Monate nötig)" : "Personalausweis oder Reisepass");
   if (fern) dazu(D, "visum", "Visum oder Einreiseformular, falls nötig");
   dazu(D, "kopien", "Kopien aller Ausweise, getrennt aufbewahrt");
   dazu(D, "buchungen", "Buchungen und Reisemagazin, auch offline gespeichert");
-  dazu(D, "karte", jemandFaehrt(r) ? "Kreditkarte auf den Namen des Fahrers" : "Kreditkarte, am besten eine zweite");
+  dazu(D, "karte", jemandMietet(r) ? "Kreditkarte auf den Namen des Fahrers" : "Kreditkarte, am besten eine zweite");
   dazu(D, "bargeld", "Etwas Bargeld für die Ankunft");
   if (fern) dazu(D, "kranken", "Nachweis der Auslandskrankenversicherung mit Rücktransport");
-  if (jemandFaehrt(r)) dazu(D, "fuehrerschein", fern ? "Führerschein und internationaler Führerschein" : "Führerschein");
+  if (jemandFaehrt(r) || auto) dazu(D, "fuehrerschein", fern && !mitAuto(r) ? "Führerschein und internationaler Führerschein" : "Führerschein");
   if (r.laender.some(c => !EU.has(c))) dazu(D, "impfpass", "Internationaler Impfausweis");
 
+  if (auto) {
+    const A = "Eigenes Auto";
+    dazu(A, "schein", "Fahrzeugschein und Versicherungskarte (früher Grüne Karte)");
+    dazu(A, "schutz", "Schutzbrief oder Pannenhilfe, Nummer im Handy gespeichert");
+    dazu(A, "westen", "Warnwesten für alle, griffbereit im Innenraum");
+    dazu(A, "dreieck", "Warndreieck und Verbandkasten, Datum geprüft");
+    dazu(A, "maut", "Vignetten, Maut und Umweltplaketten für alle Länder auf dem Weg");
+    dazu(A, "check", "Reifendruck, Öl, Wischwasser und Licht geprüft");
+    if (r.laender.some(c => LINKSVERKEHR.has(c))) dazu(A, "licht", "Scheinwerfer für Linksverkehr abkleben oder umstellen");
+    if (!r.hatDatum || [10, 11, 12, 1, 2, 3, 4].includes(+abfahrt(r).slice(5, 7))) dazu(A, "winter", "Winterreifen, Eiskratzer und Schneeketten, falls nötig");
+    dazu(A, "proviant", "Getränke und Proviant für die Fahrt");
+    if (r.hinNaechte + r.rueckNaechte) dazu(A, "nacht", "Kleine Tasche für die Zwischenübernachtung");
+  }
   dazu(G, "medis", "Eigene Medikamente für die ganze Reise plus Reserve");
   dazu(G, "apotheke", "Reiseapotheke: Schmerzen, Fieber, Durchfall, Pflaster, Desinfektion");
   dazu(G, "sonne", "Sonnencreme und Sonnenbrille");
@@ -124,14 +138,14 @@ function packliste(r) {
   if (r.standard === "luxus" || r.unterkuenfte.includes("schiff")) dazu(K, "abend", "Etwas Schickes für den Abend");
 
   dazu(T, "handy", "Handy und Ladegerät");
-  dazu(T, "akku", "Powerbank, gehört ins Handgepäck");
+  dazu(T, "akku", art === "flug" ? "Powerbank, gehört ins Handgepäck" : "Powerbank");
   for (const c of r.laender) {
     const s = STECKER[c];
     if (s === undefined) { if (!EU.has(c)) dazu(T, "adapter-" + c, `Steckdosenadapter für ${landName(c)}, Typ prüfen`); }
     else if (s) dazu(T, "adapter-" + c, `Steckdosenadapter für ${landName(c)}: Typ ${s.replace(" V", "")}${s.endsWith(" V") ? ". Andere Netzspannung, Geräte müssen 100 bis 240 Volt können" : ""}`);
   }
   if (mag("fotografie")) { dazu(T, "kamera", "Kamera und Objektive"); dazu(T, "kameraakku", "Ersatzakkus, Ladegerät und Speicherkarten"); dazu(T, "putztuch", "Blasebalg und Putztuch"); }
-  if (jemandFaehrt(r)) dazu(T, "halter", "Handyhalterung, Kabel fürs Auto und Offline-Karten");
+  if (jemandFaehrt(r) || auto) dazu(T, "halter", "Handyhalterung, Kabel fürs Auto und Offline-Karten");
 
   if (mag("wandern")) { dazu(U, "wander", "Wanderschuhe"); dazu(U, "rucksack", "Tagesrucksack"); }
   if (mag("wandern") || mag("natur") || mag("tiere")) dazu(U, "flasche", "Trinkflasche");
@@ -143,15 +157,18 @@ function packliste(r) {
   if (r.unterkuenfte.includes("camper")) dazu(U, "schlafsack", "Schlafsack oder Bettwäsche, falls nicht gemietet");
   if (kind) dazu(U, "kind", "Spiele und Bücher für die Kinder");
   if (klein) dazu(U, "wickel", "Windeln und Wickelsachen für die ersten Tage");
-  if (kind && jemandFaehrt(r)) dazu(U, "kindersitz", "Kindersitz, falls nicht mitgemietet");
+  if (kind && (auto || jemandMietet(r))) dazu(U, "kindersitz", auto ? "Kindersitz" : "Kindersitz, falls nicht mitgemietet");
   if (regel("hund")) dazu(U, "hund", "Heimtierausweis, Leine und Futter für den Hund");
   dazu(U, "beutel", "Wäschebeutel und eine leere Tasche für Mitbringsel");
 
+  if (art === "bahn") { dazu(U, "tickets", "Fahrkarten und Reservierungen, auch offline gespeichert"); dazu(U, "bahnproviant", "Getränke und Proviant für die Fahrt"); }
+  if (art === "flug") {
   dazu(H, "hgmedis", "Medikamente und Wertsachen");
   dazu(H, "hgwechsel", "Wechselwäsche, falls der Koffer fehlt");
   if (r.hinNaechte + r.rueckNaechte > 0) dazu(H, "schlaf", "Nackenkissen, Ohrstöpsel und Schlafmaske");
   dazu(H, "fluessig", "Flüssigkeiten nach den Regeln des Flughafens");
   dazu(H, "stift", "Stift für Einreiseformulare");
+  }
 
   const liste = [...g].map(([gruppe, teile]) => ({ gruppe, teile: teile.filter(t => !r.packWeg.includes(t.id)).map(t => ({ ...t, fertig: r.packFertig.includes(t.id) })) })).filter(x => x.teile.length);
   if (r.packEigene.length) liste.push({ gruppe: "Eigene Dinge", teile: r.packEigene.map(t => ({ ...t, fertig: r.packFertig.includes(t.id), eigen: true })) });
