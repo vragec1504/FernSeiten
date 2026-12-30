@@ -1,6 +1,6 @@
-// Oberfläche der App: Startseite, Fragen, Reise, Gemini und Fotos.
+// Oberfläche der App: Startseite, Fragen, Reise, Reiseexperte und Fotos.
 "use strict";
-const VERSION = "1.1";
+const VERSION = "1.2";
 
 const ZEICHEN = Object.fromEntries(Object.entries({
   zurueck: '<path d="M15 5l-7 7 7 7"/>', hoch: '<path d="M6 15l6-6 6 6"/>', runter: '<path d="M6 9l6 6 6-6"/>', weg: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -20,7 +20,7 @@ const FRAGEN = [
   ["stil", "Interessen und Tempo", "Was willst du erleben?", "Wähle so viel, wie du magst."],
   ["regeln", "Reiseregeln", "Was muss auf jeden Fall passen?", "Wähle deine festen Regeln oder schreib eigene dazu."],
 ];
-const REITER = { route: "Route", kosten: "Kosten", magazin: "Magazin", gemini: "Gemini", angaben: "Angaben" };
+const REITER = { route: "Route", kosten: "Kosten", magazin: "Magazin", experte: "Experte", angaben: "Angaben" };
 
 // ---------- Speicher ----------
 const LAGER = "fernseiten.reisen";
@@ -190,13 +190,13 @@ function reiseSeite(r) {
   const f = titelFoto(r), varianten = reisen.filter(x => x.gruppe === r.gruppe).sort((a, b) => a.variante - b.variante);
   return `${fotoFlaeche(f, motivVon(r), { klasse: "reisekopf", innen: `<div class="schleier"></div><div class="reihe" style="justify-content:space-between">${rund("heim", "zurueck", "Zur Startseite")}<div class="reihe">${rund("titelfoto", "foto", "Titelfoto ändern")}${rund("senden", "teilen", "Reise senden")}${rund("menue", "mehr", "Mehr")}</div></div><div><h1>${esc(reiseTitel(r))}</h1><p>${zeitraumText(r)}, ${dauerText(r)}</p></div>`, quelle: nachweis(f) })}
 <nav class="reiter" data-roll="reiter" aria-label="Bereiche der Reise">${Object.entries(REITER).map(([k, t]) => `<button data-a="reiter" data-w="${k}" ${ort.reiter === k ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav>
-<div class="reiseinhalt">${varianten.length > 1 ? `<div class="reihe">${varianten.map(v => `<button class="kachel" data-a="oeffnen" data-w="${v.id}" aria-pressed="${v.id === r.id}">Variante ${buchstabe(v)}</button>`).join("")}<button class="link" data-a="vergleichen">Vergleichen</button></div>` : ""}${{ route: routeInhalt, kosten: kostenInhalt, magazin: magazinInhalt, gemini: geminiInhalt, angaben: angabenInhalt }[ort.reiter](r)}</div>`;
+<div class="reiseinhalt">${varianten.length > 1 ? `<div class="reihe">${varianten.map(v => `<button class="kachel" data-a="oeffnen" data-w="${v.id}" aria-pressed="${v.id === r.id}">Variante ${buchstabe(v)}</button>`).join("")}<button class="link" data-a="vergleichen">Vergleichen</button></div>` : ""}${{ route: routeInhalt, kosten: kostenInhalt, magazin: magazinInhalt, experte: expertenInhalt, angaben: angabenInhalt }[ort.reiter](r)}</div>`;
 }
 const checkListe = l => (l.length ? `<section class="stapel"><h2>Reise-Check</h2><div class="hinweise">${l.map(h => `<button class="${h.art}" data-a="hinweis" data-w="${h.ziel}">${ZEICHEN[h.art]}<span>${esc(h.text)}</span></button>`).join("")}</div></section>` : "");
 
 function routeInhalt(r) {
   const v = verplant(r), rest = r.naechte - v, ganze = Math.max(v, r.naechte);
-  if (!r.stationen.length) return `<section class="stapel"><h2>Stell dir deine Route zusammen</h2><p>Ort für Ort, so lange du willst, in jeder Reihenfolge. ${ORTE.some(o => r.laender.includes(o.land)) ? "Die App schlägt dir passende Orte vor." : "Oder lass dir von Gemini eine erste Route vorschlagen."}</p><div class="reihe">${knopf("stationNeu", "Erste Station anlegen", { klasse: "haupt" })}${knopf("aufgabe", "Mit Gemini planen", { w: "route" })}</div></section>${checkListe(reiseCheck(r))}`;
+  if (!r.stationen.length) return `<section class="stapel"><h2>Stell dir deine Route zusammen</h2><p>Ort für Ort, so lange du willst, in jeder Reihenfolge. ${ORTE.some(o => r.laender.includes(o.land)) ? "Die App schlägt dir passende Orte vor." : "Oder lass dir vom Reiseexperten eine erste Route vorschlagen."}</p><div class="reihe">${knopf("stationNeu", "Erste Station anlegen", { klasse: "haupt" })}${knopf("aufgabe", "Reiseexperten fragen", { w: "route" })}</div></section>${checkListe(reiseCheck(r))}`;
   const plan = karte(r, 678, 380);
   return `<section><div class="grosszahl"><b>${v}</b><span>von ${mehr(r.naechte, "Nacht", "Nächten")} verplant</span></div><div class="naechte" aria-hidden="true">${r.stationen.map(s => `<i style="width:${s.naechte / ganze * 100}%"></i>`).join("")}</div>${rest < 0 ? `<button class="link" data-a="dauerAnpassen">Reisedauer auf ${naechteText(v)} setzen</button>` : ""}</section>
 <section class="stapel" style="gap:0">${r.stationen.map((s, i) => `<div class="station">${fotoFlaeche(s.foto, motivVon(r, s), { klein: true })}<button class="auf" data-a="station" data-w="${i}"><b><span class="nr">${i + 1}</span> ${esc(ortText(s))}</b><span class="leise klein">${naechteText(s.naechte)}, ${tageText(r, i)}</span>${s.unterkunft ? `<span class="klein">${esc(s.unterkunft)}</span>` : ""}</button><div class="ordnen">${rund("schieben", "hoch", `${ortText(s)} nach vorn schieben`, `${i}|-1`, i === 0)}${rund("schieben", "runter", `${ortText(s)} nach hinten schieben`, `${i}|1`, i === r.stationen.length - 1)}</div></div><div class="etappe">${esc(etappenText(r, i))}${i === r.stationen.length - 1 ? " zur Abreise" : ""}</div>`).join("")}
@@ -215,7 +215,7 @@ function kostenInhalt(r) {
 function magazinInhalt(r) {
   const seiten = heftSeiten(r), ohneText = r.stationen.filter(s => !s.heftText.trim()).length;
   return `<section class="stapel"><p>Dein Heft hat ${seiten.length} Seiten. Wische, um durchzublättern.</p><div class="heftstreifen" data-roll="heft" tabindex="0" aria-label="Vorschau des Hefts" style="--z:.4">${seiten.map(s => `<div class="heftrahmen">${s}</div>`).join("")}</div>${pdfKnopf(r)}</section>
-${r.stationen.length && ohneText ? `<section class="band"><h2>Mehr zu lesen</h2><p>${ohneText === r.stationen.length ? "Noch stehen nur kurze Texte im Heft." : `${mehr(ohneText, "Station hat", "Stationen haben")} noch keinen Artikel.`} Gemini schreibt dir Vorwort, Artikel und Tipps.</p><div>${knopf("aufgabe", "Texte schreiben lassen", { w: "texte" })}</div></section>` : ""}
+${r.stationen.length && ohneText ? `<section class="band"><h2>Mehr zu lesen</h2><p>${ohneText === r.stationen.length ? "Noch stehen nur kurze Texte im Heft." : `${mehr(ohneText, "Station hat", "Stationen haben")} noch keinen Artikel.`} Der Reiseexperte schreibt dir Vorwort, Artikel und Tipps.</p><div>${knopf("aufgabe", "Texte schreiben lassen", { w: "texte" })}</div></section>` : ""}
 <section class="stapel"><h2>Heft gestalten</h2>${textfeld(r, "heftFuer", "Für wen ist das Heft?", "z. B. Anna und Tom")}${schalter(r, "heftKosten", "Seite mit den Kosten")}${schalter(r, "heftBuero", "Seite für das Reisebüro")}${r.heftBuero && budgetGesamt(r) ? schalter(r, "heftBudget", "Dem Reisebüro mein Budget zeigen") : ""}${textfeld(r, "vorwort", "Vorwort", "z. B. worauf ihr euch freut", { lang: true })}</section>
 ${r.stationen.length ? `<section class="stapel"><h2>Fotos und Artikel</h2><p class="leise">Tippe eine Station an, um Foto oder Text zu ändern.</p><div class="fotowahl">${r.stationen.map((s, i) => `<button data-a="station" data-w="${i}" style="text-align:left">${fotoFlaeche(s.foto, motivVon(r, s), { klein: true })}<span class="klein">${i + 1}. ${esc(ortsName(s))}</span></button>`).join("")}</div></section>` : ""}`;
 }
@@ -226,8 +226,8 @@ const pdfKnopf = r => {
   return knopf("pdfBauen", "PDF erstellen", { klasse: "haupt breit" });
 };
 
-function geminiInhalt(r) {
-  return `<section class="stapel"><h2>Gemini hilft mit</h2><p>Die App schreibt die Frage mit allen Angaben zu deiner Reise. Du gibst sie Gemini und fügst die Antwort hier wieder ein. Es reicht die normale Gemini-App mit deinem Google-Konto.</p><div class="aufgaben">${Object.entries(AUFGABEN).map(([k, a]) => `<button class="aufgabe" data-a="aufgabe" data-w="${k}" ${a.brauchtRoute && !r.stationen.length ? "disabled" : ""}><b>${a.titel}</b><span>${a.text}</span>${a.brauchtRoute && !r.stationen.length ? `<span class="klein leise">Dafür braucht es erst eine Route.</span>` : ""}</button>`).join("")}</div></section><p class="leise klein">Gemini kann sich irren. Prüfe Preise, Öffnungszeiten, Einreise- und Impfregeln vor dem Buchen immer selbst. Mitgeschickt werden deine Reiseangaben, auch Alter und Budget.</p>`;
+function expertenInhalt(r) {
+  return `<section class="stapel"><h2>Dein FernSeiten-Reiseexperte</h2><p>Er kennt alle Angaben zu dieser Reise und hilft dir beim Planen und Schreiben. Die App stellt die Frage zusammen, du gibst sie weiter und fügst die Antwort hier wieder ein.</p>${helferWahl()}</section><section class="aufgaben">${Object.entries(AUFGABEN).map(([k, a]) => `<button class="aufgabe" data-a="aufgabe" data-w="${k}" ${a.brauchtRoute && !r.stationen.length ? "disabled" : ""}><b>${a.titel}</b><span>${a.text}</span>${a.brauchtRoute && !r.stationen.length ? `<span class="klein leise">Dafür braucht es erst eine Route.</span>` : ""}</button>`).join("")}</section><p class="leise klein">Auch ein Experte kann sich irren. Prüfe Preise, Öffnungszeiten, Einreise- und Impfregeln vor dem Buchen immer selbst. Mitgeschickt werden deine Reiseangaben, auch Alter und Budget.</p>`;
 }
 
 function angabenInhalt(r) {
@@ -330,20 +330,24 @@ function fotoSetzen(r, foto) {
   sichern(r); blattZu(); zeigen();
 }
 
-// ---------- Gemini ----------
+// ---------- Reiseexperte ----------
+// Welche KI antwortet, merkt sich jedes Gerät für sich.
+let helfer = "gemini";
+try { const h = localStorage.getItem("fernseiten.helfer"); if (h in HELFER) helfer = h; } catch {}
+const helferWahl = () => `<fieldset class="gruppe"><legend class="marke" style="margin-bottom:10px">Wer soll antworten?</legend><div class="kacheln">${Object.entries(HELFER).map(([k, h]) => `<button class="kachel" id="helfer-${k}" data-a="helfer" data-w="${k}" aria-pressed="${helfer === k}"><b>${h.name}</b><br><span class="klein">${h.text}</span></button>`).join("")}</div></fieldset>`;
 let gem = null; // { aufgabe, eigene, antwort, fehler, ergebnis, gewaehlt }
-function geminiBlatt(r) {
-  const a = AUFGABEN[gem.aufgabe];
+function expertenBlatt(r) {
+  const a = AUFGABEN[gem.aufgabe], h = HELFER[helfer];
   if (gem.ergebnis) return blattForm(a.titel, ergebnisInhalt(r));
-  return blattForm(a.titel, `<ol class="schritte">${gem.aufgabe === "frage" ? `<li><div><label class="feld"><span>Was willst du wissen?</span><textarea id="eigeneFrage" placeholder="z. B. Lohnt sich ein Abstecher nach Lüderitz?">${esc(gem.eigene)}</textarea></label></div></li>` : ""}<li><div><b>Frage an Gemini geben</b><p class="leise">Die App kopiert die Frage und öffnet Gemini. Dort ins Textfeld einfügen und absenden.</p><div class="reihe"><a class="knopf haupt" data-a="frageKopieren" href="https://gemini.google.com/app" target="_blank" rel="noopener">Kopieren und Gemini öffnen ${ZEICHEN.raus}</a>${knopf("nurKopieren", "Nur kopieren")}</div><details class="mehr"><summary>Frage ansehen</summary><div class="vorschau" id="fragetext">${esc(geminiFrage(r, gem.aufgabe, gem.eigene))}</div></details></div></li>${a.liest ? `<li><div><b>Antwort hier einfügen</b><p class="leise">In Gemini unter der Antwort auf das Kopieren-Symbol tippen, dann hierher zurück.</p><textarea id="antwort" placeholder="Antwort von Gemini" aria-label="Antwort von Gemini">${esc(gem.antwort)}</textarea>${gem.fehler ? `<p class="fehler" role="alert">${esc(gem.fehler)}</p>` : ""}<div class="reihe">${navigator.clipboard && navigator.clipboard.readText ? knopf("antwortHolen", "Aus Zwischenablage einfügen", { klasse: "haupt" }) : ""}${knopf("antwortLesen", "Antwort übernehmen")}</div></div></li>` : ""}</ol>`);
+  return blattForm(a.titel, `${helferWahl()}<ol class="schritte">${gem.aufgabe === "frage" ? `<li><div><label class="feld"><span>Was willst du wissen?</span><textarea id="eigeneFrage" placeholder="z. B. Lohnt sich ein Abstecher nach Lüderitz?">${esc(gem.eigene)}</textarea></label></div></li>` : ""}<li><div><b>Frage an ${h.name} geben</b><p class="leise">Die App kopiert die Frage und öffnet ${h.name}. Dort ins Textfeld einfügen und absenden.</p><div class="reihe"><a class="knopf haupt" data-a="frageKopieren" href="${h.adresse}" target="_blank" rel="noopener">Kopieren und ${h.name} öffnen ${ZEICHEN.raus}</a>${knopf("nurKopieren", "Nur kopieren")}</div><details class="mehr"><summary>Frage ansehen</summary><div class="vorschau" id="fragetext">${esc(expertenFrage(r, gem.aufgabe, gem.eigene))}</div></details></div></li>${a.liest ? `<li><div><b>Antwort hier einfügen</b><p class="leise">In ${h.name} unter der Antwort auf das Kopieren-Symbol tippen, dann hierher zurück.</p><textarea id="antwort" placeholder="Antwort von ${h.name}" aria-label="Antwort von ${h.name}">${esc(gem.antwort)}</textarea>${gem.fehler ? `<p class="fehler" role="alert">${esc(gem.fehler)}</p>` : ""}<div class="reihe">${navigator.clipboard && navigator.clipboard.readText ? knopf("antwortHolen", "Aus Zwischenablage einfügen", { klasse: "haupt" }) : ""}${knopf("antwortLesen", "Antwort übernehmen")}</div></div></li>` : ""}</ol>`);
 }
 function ergebnisInhalt(r) {
-  const e = gem.ergebnis, warnung = `<p class="leise klein">Von Gemini vorgeschlagen. Bitte prüfen, bevor ihr bucht.</p>`;
+  const e = gem.ergebnis, warnung = `<p class="leise klein">Von ${HELFER[helfer].name} vorgeschlagen. Bitte prüfen, bevor ihr bucht.</p>`;
   if (gem.aufgabe === "route") {
     const v = verplant(e.reise);
     return `<p><b>${mehr(e.reise.stationen.length, "Station", "Stationen")}, ${naechteText(v)}</b>${v !== r.naechte ? ` <span class="fehler">Deine Reise hat ${naechteText(r.naechte)}.</span>` : ""}</p><dl class="zeilen">${e.reise.stationen.map((s, i) => `<div style="grid-template-columns:34px 1fr"><dt class="nr">${i + 1}</dt><dd><b>${esc(ortText(s))}</b>, ${naechteText(s.naechte)}<br><span class="leise klein">${esc(e.warum[i])}</span></dd></div>`).join("")}</dl>${e.hinweise.length ? `<div class="stapel"><h3>Hinweise</h3><ul style="margin:0;padding-left:20px">${e.hinweise.map(h => `<li>${esc(h)}</li>`).join("")}</ul></div>` : ""}${warnung}<div class="reihe">${r.stationen.length ? knopf("routeVariante", "Als neue Variante", { klasse: "haupt" }) + knopf("routeNehmen", "Meine Route ersetzen") : knopf("routeNehmen", "Route übernehmen", { klasse: "haupt breit" })}</div>`;
   }
-  if (gem.aufgabe === "unterkunft") return `<p>Tippe an, was dir gefällt.</p>${r.stationen.map((s, i) => { const l = e.map((x, k) => ({ ...x, k })).filter(x => x.i === i); return l.length ? `<div class="stapel"><h3>${i + 1}. ${esc(ortText(s))}</h3><div class="aufgaben">${l.map(x => `<button class="kachel" data-a="hausWahl" data-w="${x.k}" aria-pressed="${gem.gewaehlt[i] === x.k}"><b>${esc(x.name)}</b><br><span class="klein">${esc(x.warum)}${x.preis ? ` Ca. ${geld(x.preis)} pro Nacht.` : ""}</span></button>`).join("")}</div></div>` : ""; }).join("")}<p class="leise klein">Gemini kann Häuser oder Preise verwechseln. Schau vor dem Buchen auf der Seite des Hauses nach. Den Preis legt die App als Notiz ab, in die Kosten kommt er nicht.</p>${knopf("haeuserNehmen", "Auswahl übernehmen", { klasse: "haupt breit", aus: !Object.keys(gem.gewaehlt).length })}`;
+  if (gem.aufgabe === "unterkunft") return `<p>Tippe an, was dir gefällt.</p>${r.stationen.map((s, i) => { const l = e.map((x, k) => ({ ...x, k })).filter(x => x.i === i); return l.length ? `<div class="stapel"><h3>${i + 1}. ${esc(ortText(s))}</h3><div class="aufgaben">${l.map(x => `<button class="kachel" data-a="hausWahl" data-w="${x.k}" aria-pressed="${gem.gewaehlt[i] === x.k}"><b>${esc(x.name)}</b><br><span class="klein">${esc(x.warum)}${x.preis ? ` Ca. ${geld(x.preis)} pro Nacht.` : ""}</span></button>`).join("")}</div></div>` : ""; }).join("")}<p class="leise klein">${HELFER[helfer].name} kann Häuser oder Preise verwechseln. Schau vor dem Buchen auf der Seite des Hauses nach. Den Preis legt die App als Notiz ab, in die Kosten kommt er nicht.</p>${knopf("haeuserNehmen", "Auswahl übernehmen", { klasse: "haupt breit", aus: !Object.keys(gem.gewaehlt).length })}`;
   return `<p><b>${e.vorwort ? "Vorwort und " : ""}${mehr(e.texte.length, "Artikel", "Artikel")}</b> für dein Heft${r.stationen.some(s => s.heftText) ? ". Vorhandene Artikel dieser Stationen werden ersetzt." : "."}</p>${e.vorwort ? `<div class="vorschau">${esc(e.vorwort)}</div>` : ""}${e.texte.map(t => `<details class="mehr"><summary>${esc(ortText(r.stationen[t.i]))}</summary><div class="vorschau">${esc(t.text)}${t.tipps.length ? "\n\nTipps:\n" + esc(t.tipps.join("\n")) : ""}</div></details>`).join("")}${warnung}${knopf("texteNehmen", "Ins Magazin übernehmen", { klasse: "haupt breit" })}`;
 }
 function antwortPruefen(r, text) {
@@ -353,7 +357,7 @@ function antwortPruefen(r, text) {
     gem.ergebnis = { route: routeAusAntwort, unterkunft: unterkuenfteAusAntwort, texte: texteAusAntwort }[gem.aufgabe](r, j);
     gem.gewaehlt = {};
   } catch (f) { gem.fehler = f.message; }
-  setzen(blatt, geminiBlatt(r)); if (gem.ergebnis) blatt.scrollTop = 0;
+  setzen(blatt, expertenBlatt(r)); if (gem.ergebnis) blatt.scrollTop = 0;
 }
 
 // ---------- Senden und Sichern ----------
@@ -447,15 +451,16 @@ const aktionen = {
   stationsfoto() { const r = hier(), s = r.stationen[stationNr], b = fotoBegriffe(r, s); fotoZiel = { station: s.id, treffer: [], wort: b[0] || "", stand: "" }; fotosZeigen(r, b); },
   fotoNehmen(i) { fotoSetzen(hier(), fotoZiel.treffer[+i]); },
 
-  aufgabe(k) { gem = { aufgabe: k, eigene: "", antwort: "", fehler: "", ergebnis: null, gewaehlt: {} }; blattAuf(() => geminiBlatt(hier())); },
-  frageKopieren() { kopieren(geminiFrage(hier(), gem.aufgabe, gem.eigene)).then(ok => melden(ok ? "Frage kopiert. In Gemini einfügen." : "Kopieren ging nicht. Öffne „Frage ansehen“ und kopiere den Text von Hand.")); return true; },
-  nurKopieren() { kopieren(geminiFrage(hier(), gem.aufgabe, gem.eigene)).then(ok => melden(ok ? "Frage kopiert." : "Kopieren ging nicht. Öffne „Frage ansehen“ und kopiere den Text von Hand.")); },
+  helfer(k) { helfer = k; try { localStorage.setItem("fernseiten.helfer", k); } catch {} if (blatt.open) setzen(blatt, blattBau()); setzen(app, reiseSeite(hier())); },
+  aufgabe(k) { gem = { aufgabe: k, eigene: "", antwort: "", fehler: "", ergebnis: null, gewaehlt: {} }; blattAuf(() => expertenBlatt(hier())); },
+  frageKopieren() { kopieren(expertenFrage(hier(), gem.aufgabe, gem.eigene)).then(ok => melden(ok ? `Frage kopiert. In ${HELFER[helfer].name} einfügen.` : "Kopieren ging nicht. Öffne „Frage ansehen“ und kopiere den Text von Hand.")); return true; },
+  nurKopieren() { kopieren(expertenFrage(hier(), gem.aufgabe, gem.eigene)).then(ok => melden(ok ? "Frage kopiert." : "Kopieren ging nicht. Öffne „Frage ansehen“ und kopiere den Text von Hand.")); },
   async antwortHolen() { let t = ""; try { t = await navigator.clipboard.readText(); } catch {} if (t.trim()) antwortPruefen(hier(), t); else melden("Es kam nichts an. Füge die Antwort von Hand ins Feld ein."); },
   antwortLesen() { antwortPruefen(hier(), $("#antwort").value); },
   routeNehmen() { const r = hier(), n = gem.ergebnis.reise; r.stationen = n.stationen; r.laender = n.laender; blattZu(); sichern(r); gehe(`reise/${r.id}/route`); },
   routeVariante() { const r = hier(), n = klon(gem.ergebnis.reise); n.id = neueId(); n.variante = freieVariante(r.gruppe); reisen.push(n); blattZu(); sichern(n); gehe(`reise/${n.id}/route`); },
-  hausWahl(k) { const x = gem.ergebnis[+k]; if (gem.gewaehlt[x.i] === +k) delete gem.gewaehlt[x.i]; else gem.gewaehlt[x.i] = +k; setzen(blatt, geminiBlatt(hier())); },
-  haeuserNehmen() { const r = hier(); for (const k of Object.values(gem.gewaehlt)) { const x = gem.ergebnis[k], s = r.stationen[x.i]; s.unterkunft = x.name; if (x.preis) s.notiz = [s.notiz, `${x.name}: laut Gemini ca. ${geld(x.preis)} pro Nacht, noch prüfen.`].filter(Boolean).join("\n"); } blattZu(); sichern(r); gehe(`reise/${r.id}/route`); },
+  hausWahl(k) { const x = gem.ergebnis[+k]; if (gem.gewaehlt[x.i] === +k) delete gem.gewaehlt[x.i]; else gem.gewaehlt[x.i] = +k; setzen(blatt, expertenBlatt(hier())); },
+  haeuserNehmen() { const r = hier(); for (const k of Object.values(gem.gewaehlt)) { const x = gem.ergebnis[k], s = r.stationen[x.i]; s.unterkunft = x.name; if (x.preis) s.notiz = [s.notiz, `${x.name}: laut ${HELFER[helfer].name} ca. ${geld(x.preis)} pro Nacht, noch prüfen.`].filter(Boolean).join("\n"); } blattZu(); sichern(r); gehe(`reise/${r.id}/route`); },
   texteNehmen() { const r = hier(), e = gem.ergebnis; if (e.vorwort) r.vorwort = e.vorwort; for (const t of e.texte) Object.assign(r.stationen[t.i], { heftText: t.text, tipps: t.tipps }); blattZu(); sichern(r); gehe(`reise/${r.id}/magazin`); },
 
   async pdfBauen() {
@@ -505,7 +510,7 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => {
   const el = e.target, r = hier();
   if (el.id === "laendersuche") { laenderWort = el.value; $("#laenderliste").innerHTML = laenderListe(r); return; }
-  if (el.id === "eigeneFrage") { gem.eigene = el.value; $("#fragetext").textContent = geminiFrage(r, "frage", gem.eigene); return; }
+  if (el.id === "eigeneFrage") { gem.eigene = el.value; $("#fragetext").textContent = expertenFrage(r, "frage", gem.eigene); return; }
   if (el.id === "antwort") { gem.antwort = el.value; return; }
   if (!r || !el.dataset.feld) return;
   let w = el.value;

@@ -1,12 +1,16 @@
-// Hilfe durch Gemini: Die App schreibt die Frage, Gemini antwortet, die App liest die Antwort ein.
-// Läuft über die normale Gemini-App, ohne Schlüssel. Jede andere KI mit Textfeld geht genauso.
+// Der FernSeiten-Reiseexperte: Die App schreibt die Frage, Claude oder Gemini antwortet, die App liest die Antwort ein.
+// Läuft über die normalen Apps der beiden, ohne Schlüssel.
 "use strict";
 
+const HELFER = {
+  claude: { name: "Claude", text: "mit deinem Claude-Konto", adresse: "https://claude.ai/new" },
+  gemini: { name: "Gemini", text: "mit deinem Google-Konto", adresse: "https://gemini.google.com/app" },
+};
 const AUFGABEN = {
-  route: { titel: "Route vorschlagen", text: "Gemini stellt Orte, Nächte und Etappen passend zu deinen Angaben zusammen.", liest: true },
+  route: { titel: "Route vorschlagen", text: "Orte, Nächte und Etappen, passend zu deinen Angaben.", liest: true },
   unterkunft: { titel: "Unterkünfte finden", text: "Zu jeder Station zwei Häuser, die zu Stil und Budget passen.", liest: true, brauchtRoute: true },
   texte: { titel: "Magazintexte schreiben", text: "Ein Vorwort und zu jeder Station ein Artikel mit Tipps.", liest: true, brauchtRoute: true },
-  frage: { titel: "Eigene Frage stellen", text: "Gemini bekommt deine Reise mitgeliefert und kennt damit den Zusammenhang.", liest: false },
+  frage: { titel: "Eigene Frage stellen", text: "Der Experte bekommt deine Reise mitgeliefert und kennt damit den Zusammenhang.", liest: false },
 };
 
 function reiseBeschreibung(r) {
@@ -30,17 +34,24 @@ function reiseBeschreibung(r) {
   return z.filter(Boolean).join("\n");
 }
 
-const NUR_JSON = "Antworte ausschließlich mit einem einzigen JSON-Block in genau diesem Aufbau, ohne Text davor oder danach. Verwende gerade Anführungszeichen für den JSON-Aufbau und keine Quellenverweise im Text.";
+const NUR_JSON = "Antworte ausschließlich mit einem einzigen JSON-Block in genau diesem Aufbau, ohne Text davor oder danach, direkt im Chat und nicht als Datei oder eigenes Dokument. Verwende gerade Anführungszeichen für den JSON-Aufbau und keine Quellenverweise im Text.";
 
-function geminiFrage(r, aufgabe, eigene) {
-  const kopf = `Du bist ein erfahrener Reiseplaner. Das ist unsere Reise:\n\n${reiseBeschreibung(r)}\n\n`;
-  if (aufgabe === "route") return kopf + `Aufgabe: Stelle eine Route zusammen, die genau ${naechteText(r.naechte)} füllt. Halte die festen Regeln und die Höchstfahrzeit ein, vermeide Zickzack und plane die letzte Nacht so, dass der Rückflug gut erreichbar ist. Nimm nur Orte, die es wirklich gibt.
+function expertenFrage(r, aufgabe, eigene) {
+  const kopf = `Du bist der FernSeiten-Reiseexperte. Du planst seit vielen Jahren individuelle Fernreisen, keine Pauschalreisen, und denkst mit wie ein guter Freund mit Ortskenntnis. So arbeitest du:
+- Unsere Angaben und festen Regeln gehen vor. Lässt sich etwas nicht einhalten, sag es, statt es zu übergehen.
+- Lieber weniger Orte mit Zeit zum Genießen als viele Haken auf einer Liste.
+- Rechne realistisch: Straßenzustand, Tageslicht, Fähr- und Flugzeiten, Klima im Reisemonat.
+- Erfinde nichts. Was du nicht sicher weißt, prüfst du mit der Websuche oder lässt es weg.
+- Sag Unbequemes direkt, zum Beispiel wenn Budget, Zeitraum oder Tempo nicht passen.
+
+Das ist unsere Reise:\n\n${reiseBeschreibung(r)}\n\n`;
+  if (aufgabe === "route") return kopf + `Aufgabe: Stelle eine Route zusammen, die genau ${naechteText(r.naechte)} füllt. Halte die festen Regeln und die Höchstfahrzeit ein, vermeide Zickzack und plane die letzte Nacht so, dass der Rückflug gut erreichbar ist. Nimm nur Orte, die es wirklich gibt. Passt etwas an unseren Angaben nicht zusammen, schreib es unter "hinweise".
 
 ${NUR_JSON}
 {"stationen":[{"ort":"Name des Orts","land":"Ländercode mit zwei Buchstaben, z. B. ${r.laender[0] || "NA"}","naechte":2,"breite":-22.56,"laenge":17.08,"weiter":"mietwagen","fahrstunden":4.5,"warum":"ein kurzer Satz"}],"hinweise":["wichtiger Hinweis, z. B. Regenzeit oder früh buchen"]}
 
 "weiter" sagt, wie es zur nächsten Station geht: mietwagen, fahrer, flug, faehre oder oeffentlich. "fahrstunden" ist die reine Fahrzeit bis dorthin.`;
-  if (aufgabe === "unterkunft") return kopf + `Aufgabe: Schlage zu jeder Station zwei Unterkünfte vor, die zu Standard, Budget und Regeln passen. Prüfe mit der Google-Suche, dass es sie gibt und dass sie geöffnet sind. Bist du dir bei einem Haus nicht sicher, lass es weg. Preise nur als grobe Angabe pro Zimmer und Nacht in Euro.
+  if (aufgabe === "unterkunft") return kopf + `Aufgabe: Schlage zu jeder Station zwei Unterkünfte vor, die zu Standard, Budget und Regeln passen. Prüfe mit der Websuche, dass es sie gibt und dass sie geöffnet sind. Bist du dir bei einem Haus nicht sicher, lass es weg. Preise nur als grobe Angabe pro Zimmer und Nacht in Euro.
 
 ${NUR_JSON}
 {"unterkuenfte":[{"station":1,"name":"Name des Hauses","warum":"ein kurzer Satz","preis":120}]}
@@ -58,7 +69,7 @@ ${NUR_JSON}
 /** Holt den JSON-Teil aus einer Antwort, auch mit Text drumherum. */
 function antwortLesen(text) {
   const von = text.indexOf("{"), bis = text.lastIndexOf("}");
-  if (von < 0 || bis <= von) throw new Error("Darin steckt keine Antwort, die die App lesen kann. Kopiere die ganze Antwort von Gemini, am besten mit dem Kopieren-Knopf darunter.");
+  if (von < 0 || bis <= von) throw new Error("Darin steckt keine Antwort, die die App lesen kann. Kopiere die ganze Antwort, am besten mit dem Kopieren-Knopf darunter.");
   const kern = text.slice(von, bis + 1).replace(/\u00a0/g, " ");
   const versuche = [
     k => k,
@@ -66,7 +77,7 @@ function antwortLesen(text) {
     k => k.replace(/,\s*([}\]])/g, "$1").replace(/([{\[,:]\s*)[„“”]|[“”](\s*[}\],:])/g, (_, a, b) => (a ? a + '"' : '"' + b)),
   ];
   for (const f of versuche) { try { return JSON.parse(f(kern)); } catch {} }
-  throw new Error("Die Antwort ist unvollständig oder hat einen Tippfehler. Bitte Gemini: „Gib mir den JSON-Block noch mal vollständig“, und füge ihn dann neu ein.");
+  throw new Error("Die Antwort ist unvollständig oder hat einen Tippfehler. Schreib dort: „Gib mir den JSON-Block noch mal vollständig“, und füge ihn dann neu ein.");
 }
 
 const satz = (w, max) => (typeof w === "string" ? w.replace(/\[(?:cite|\d)[^\]]*\]/g, "").trim().slice(0, max) : "");
