@@ -1,6 +1,6 @@
 // Oberfläche der App: Startseite, Fragen, Reise, Gemini und Fotos.
 "use strict";
-const VERSION = "1.0";
+const VERSION = "1.1";
 
 const ZEICHEN = Object.fromEntries(Object.entries({
   zurueck: '<path d="M15 5l-7 7 7 7"/>', hoch: '<path d="M6 15l6-6 6 6"/>', runter: '<path d="M6 9l6 6 6-6"/>', weg: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -161,7 +161,7 @@ const laenderListe = r => { const l = laenderSuche(laenderWort); return l.length
 
 function frageInhalt(r, k) {
   switch (k) {
-    case "ziel": return `<div class="gruppe"><span class="marke">Reiseziel</span>${r.laender.length ? `<div class="marken">${r.laender.map(c => `<button data-a="land" data-w="${c}" aria-label="${esc(landName(c))} entfernen">${esc(landName(c))}${ZEICHEN.weg}</button>`).join("")}</div>` : ""}<input type="search" id="laendersuche" placeholder="Land oder Insel suchen, z. B. Namibia oder Bali" value="${esc(laenderWort)}" aria-label="Land oder Insel suchen" autocomplete="off"><div class="laenderliste" id="laenderliste" data-roll="laender">${laenderListe(r)}</div></div>${textfeld(r, "region", "Region oder Insel", "z. B. Norden, Küste, Hochland")}${textfeld(r, "abreiseort", "Abreiseort", "z. B. Düsseldorf")}${textfeld(r, "name", "Name der Reise", "z. B. Winterflucht")}`;
+    case "ziel": return `<div class="gruppe"><span class="marke">Reiseziel</span>${r.laender.length ? `<div class="marken">${r.laender.map(c => `<button data-a="land" data-w="${c}" aria-label="${esc(landName(c))} entfernen">${esc(landName(c))}${ZEICHEN.weg}</button>`).join("")}</div>` : ""}<input type="search" id="laendersuche" placeholder="Land oder Insel suchen, z. B. Namibia oder Bali" value="${esc(laenderWort)}" aria-label="Land oder Insel suchen" autocomplete="off"><div class="laenderliste" id="laenderliste" data-roll="laender">${laenderListe(r)}</div></div>${textfeld(r, "region", "Region oder Insel", "z. B. Norden, Küste, Hochland")}<div class="feld"><span id="abflugname">Abreiseort</span><button class="kachel" id="abflug" data-a="abflug" aria-labelledby="abflugname abflug" aria-haspopup="dialog" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${esc(r.abreiseort)}</span><span style="width:20px;height:20px;flex:none;color:var(--zeichen)">${ZEICHEN.runter}</span></button></div>${textfeld(r, "name", "Name der Reise", "z. B. Winterflucht")}`;
     case "zeit": return zeitInhalt(r);
     case "reisende": return `<div class="stapel">${r.reisende.map((p, i) => `<div class="reihe" style="flex-wrap:nowrap;align-items:end"><div class="fuell">${textfeld(r, `p:${i}`, `Person ${i + 1}, Alter`, "Jahre", { art: "zahl" })}</div>${r.reisende.length > 1 ? rund("personWeg", "weg", `Person ${i + 1} entfernen`, i) : ""}</div>`).join("")}${r.reisende.length < 12 ? `<div>${knopf("personDazu", "Person hinzufügen")}</div>` : ""}</div>`;
     case "budget": return `${textfeld(r, "budget", "Betrag", "z. B. 6000", { art: "zahl" })}${kacheln(r, "budgetArt", "budgetArt", "Gilt für")}${schalter(r, "budgetMitFlug", "Anreise ist enthalten")}${kacheln(r, "waehrung", "waehrung", "Währung")}`;
@@ -171,6 +171,10 @@ function frageInhalt(r, k) {
     case "stil": return `${kacheln(r, "interessen", "interessen", "Interessen")}${kacheln(r, "tempo", "tempo", "Tempo")}`;
     default: return `${kacheln(r, "regeln", "regeln", "")}<div class="stapel">${r.eigeneRegeln.length ? `<div class="marken">${r.eigeneRegeln.map((t, i) => `<button data-a="regelWeg" data-w="${i}" aria-label="Regel entfernen: ${esc(t)}">${esc(t)}${ZEICHEN.weg}</button>`).join("")}</div>` : ""}<label class="feld"><span>Eigene Regel</span><input type="text" id="eigeneRegel" placeholder="z. B. höchstens drei Hotels" autocomplete="off"></label><div>${knopf("regelDazu", "Regel hinzufügen")}</div></div>`;
   }
+}
+function abflugBlatt(r) {
+  const eigen = ALLE_FLUGHAEFEN.some(f => flughafenText(f) === r.abreiseort) ? "" : r.abreiseort;
+  return blattForm("Abreiseort", `${Object.entries(FLUGHAEFEN).map(([gegend, l]) => `<section class="gruppe"><h3>${gegend}</h3><div class="kacheln">${l.map(f => `<button class="kachel" data-a="abflugWahl" data-w="${esc(flughafenText(f))}" aria-pressed="${flughafenText(f) === r.abreiseort}">${esc(f[1]).replace("/", "/<wbr>")} <span class="klein" style="opacity:.75">${f[0]}</span></button>`).join("")}</div></section>`).join("")}<section class="gruppe"><h3>Anderer Abreiseort</h3><input type="text" id="eigenerAbflug" value="${esc(eigen)}" placeholder="z. B. Brüssel oder Neuss" aria-label="Anderer Abreiseort" autocomplete="off"><div>${knopf("abflugEigen", "Übernehmen")}</div></section>`);
 }
 function zeitInhalt(r) {
   const tage = reisetage(r), an = ["am selben Tag", "am nächsten Tag", "zwei Tage später"];
@@ -420,6 +424,9 @@ const aktionen = {
     else { const [min, max] = GRENZEN[f.startsWith("s:") ? "s." + f.split(":")[2] : f]; ablegen(r, f, Math.min(max, Math.max(min, holen(r, f) + n))); }
     fertigAendern(r);
   },
+  abflug() { blattAuf(() => abflugBlatt(hier())); },
+  abflugWahl(w) { const r = hier(); r.abreiseort = w; sichern(r); blattZu(); zeigen(); $("#abflug").focus({ preventScroll: true }); },
+  abflugEigen() { const f = $("#eigenerAbflug"), t = f.value.trim().slice(0, 80); if (t) aktionen.abflugWahl(t); else f.focus(); },
   anreiseZaehlt(w) { const r = hier(); r.mitAnreise = w === "1"; fertigAendern(r); },
   personDazu() { const r = hier(); r.reisende.push({ alter: null }); fertigAendern(r); },
   personWeg(i) { const r = hier(); r.reisende.splice(+i, 1); fertigAendern(r); },
@@ -531,7 +538,7 @@ document.addEventListener("change", async e => {
   setTimeout(zeigenWennFrei, 180);
 });
 document.addEventListener("submit", e => { e.preventDefault(); if (e.target.dataset.form === "fotosuche") { const w = $("#fotowort").value.trim(); if (w) { fotoZiel.wort = w; fotosZeigen(hier(), [w]); } } });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "eigeneRegel") aktionen.regelDazu(); else if (e.key === "Enter" && e.target.matches("input[data-feld]")) e.target.blur(); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "eigeneRegel") aktionen.regelDazu(); else if (e.key === "Enter" && e.target.id === "eigenerAbflug") aktionen.abflugEigen(); else if (e.key === "Enter" && e.target.matches("input[data-feld]")) e.target.blur(); });
 document.addEventListener("toggle", e => { if (e.target.dataset && e.target.dataset.posten) { if (e.target.open) { postenAuf = e.target.dataset.posten; for (const d of app.querySelectorAll("details.posten[open]")) if (d !== e.target) d.open = false; } else if (postenAuf === e.target.dataset.posten) postenAuf = ""; } }, true);
 addEventListener("hashchange", lesen);
 addEventListener("online", zeigenWennFrei);

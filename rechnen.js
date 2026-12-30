@@ -21,6 +21,19 @@ const POSTEN = {
   wege: "Inlandsflüge, Fähren, Bus", erlebnis: "Ausflüge und Eintritte", sonstiges: "Versicherung, Visum, Kleinkram", reserve: "Reserve",
 };
 
+// Flughäfen mit Linien- oder Ferienflügen, Stand Ende Dezember 2026. Rostock-Laage fehlt, weil er geschlossen ist.
+const FLUGHAEFEN = {
+  "West": [["DUS", "Düsseldorf"], ["CGN", "Köln/Bonn"], ["DTM", "Dortmund"], ["NRN", "Weeze"], ["FMO", "Münster/Osnabrück"], ["PAD", "Paderborn/Lippstadt"]],
+  "Nord": [["HAM", "Hamburg"], ["HAJ", "Hannover"], ["BRE", "Bremen"], ["LBC", "Lübeck"], ["GWT", "Sylt"], ["HDF", "Heringsdorf, Usedom"]],
+  "Ost": [["BER", "Berlin Brandenburg"], ["LEJ", "Leipzig/Halle"], ["DRS", "Dresden"], ["ERF", "Erfurt-Weimar"]],
+  "Mitte": [["FRA", "Frankfurt am Main"], ["HHN", "Frankfurt-Hahn"], ["KSF", "Kassel"], ["SCN", "Saarbrücken"]],
+  "Süd": [["MUC", "München"], ["STR", "Stuttgart"], ["NUE", "Nürnberg"], ["FKB", "Karlsruhe/Baden-Baden"], ["FMM", "Memmingen"], ["FDH", "Friedrichshafen"]],
+  "Nachbarländer": [["AMS", "Amsterdam Schiphol"], ["CDG", "Paris Charles de Gaulle"], ["ORY", "Paris Orly"]],
+};
+const flughafenText = ([code, name]) => `${name} (${code})`;
+const ALLE_FLUGHAEFEN = Object.values(FLUGHAEFEN).flat();
+const STANDARD_ABREISE = flughafenText(ALLE_FLUGHAEFEN[0]);
+
 // ---------- Grundlagen ----------
 const neueId = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
 const zahl = n => new Intl.NumberFormat("de-DE").format(n);
@@ -50,7 +63,7 @@ const monat = tag => new Intl.DateTimeFormat("de-DE", { month: "long", year: "nu
 
 // ---------- Reise ----------
 const LEERE_REISE = {
-  name: "", variante: 0, schritt: 0, fertig: false, abreiseort: "", laender: [], region: "",
+  name: "", variante: 0, schritt: 0, fertig: false, abreiseort: STANDARD_ABREISE, laender: [], region: "",
   hatDatum: false, ankunft: "", flexTage: 0, naechte: 14, mitAnreise: true, hinNaechte: 1, rueckNaechte: 1,
   reisende: [{ alter: null }, { alter: null }],
   budget: null, budgetArt: "gesamt", budgetMitFlug: true, waehrung: "EUR",
@@ -95,6 +108,9 @@ function reiseLesen(roh) {
   r.id = kennung(roh.id) || neueId();
   r.gruppe = kennung(roh.gruppe) || r.id;
   r.geaendert = Number.isFinite(roh.geaendert) ? roh.geaendert : Date.now();
+  // Früher frei getippte Orte wie "Düsseldorf" dem Flughafen zuordnen, Leeres bekommt den Standard.
+  const start = flach(r.abreiseort.trim()), passt = ALLE_FLUGHAEFEN.filter(f => flach(f[1]) === start || flach(f[0]) === start);
+  r.abreiseort = !start ? STANDARD_ABREISE : passt.length === 1 ? flughafenText(passt[0]) : r.abreiseort.trim();
   r.laender = r.laender.filter(c => c in RICHTWERTE);
   for (const k of ["standard", "verpflegung", "unterwegs", "andereSeite", "umstiege", "flugklasse", "tempo", "budgetArt", "waehrung"]) r[k] = gueltig(k, r[k], LEERE_REISE[k]);
   r.unterkuenfte = r.unterkuenfte.filter(k => k in WAHL.unterkunft);
