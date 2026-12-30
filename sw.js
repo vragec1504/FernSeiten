@@ -1,10 +1,10 @@
 // Macht die App ohne Internet nutzbar. Eigene Dateien: erst Netz, bei Funkstille der Vorrat. Fotos: erst der Vorrat.
-const VORRAT = "fernseiten-1", FOTOS = "fernseiten-fotos";
-const DATEIEN = ["./", "index.html", "stil.css", "daten.js", "rechnen.js", "fotos.js", "gemini.js", "heft.js", "app.js", "jspdf.js", "html2canvas.js",
+const VORRAT = "fernseiten-2", FOTOS = "fernseiten-fotos";
+const DATEIEN = ["./", "index.html", "stil.css", "daten.js", "rechnen.js", "vorbereitung.js", "fotos.js", "gemini.js", "heft.js", "app.js", "jspdf.js", "html2canvas.js",
   "schrift-serif.woff2", "schrift-text.woff2", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 const FEST = /(jspdf|html2canvas)\.js$|\.woff2$|\.png$/;
 
-self.addEventListener("install", e => e.waitUntil(caches.open(VORRAT).then(c => c.addAll(DATEIEN)).then(() => self.skipWaiting())));
+self.addEventListener("install", e => e.waitUntil(caches.open(VORRAT).then(c => c.addAll(DATEIEN.map(d => new Request(d, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(k => Promise.all(k.filter(n => n.startsWith("fernseiten-") && n !== VORRAT && n !== FOTOS).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 

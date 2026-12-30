@@ -71,7 +71,8 @@ const LEERE_REISE = {
   unterwegs: "offen", andereSeite: "ok", automatik: false, maxFahrstunden: 4,
   umstiege: "egal", flugklasse: "economy", tempo: "ausgewogen", interessen: [], regeln: [], eigeneRegeln: [],
   stationen: [], eigeneBetraege: {}, bezahlt: [],
-  titelfoto: null, heftFuer: "", vorwort: "", heftKosten: true, heftBuero: true, heftBudget: true,
+  titelfoto: null, heftFuer: "", vorwort: "", heftKosten: true, heftBuero: true, heftBudget: true, heftVorher: true,
+  packFertig: [], packWeg: [], packEigene: [],
 };
 const LEERE_STATION = {
   ort: "", ortId: "", land: "", naechte: 2, unterkunft: "", notiz: "", kosten: null, bezahlt: false,
@@ -131,6 +132,8 @@ function reiseLesen(roh) {
   if (!r.reisende.length) r.reisende = [{ alter: null }];
   r.eigeneBetraege = Object.fromEntries(Object.entries(r.eigeneBetraege).filter(([k, v]) => k in POSTEN && betrag(v) !== null));
   r.bezahlt = r.bezahlt.filter(k => k in POSTEN);
+  for (const k of ["packFertig", "packWeg"]) r[k] = [...new Set(r[k].filter(x => typeof x === "string" && x.length < 61))].slice(0, 300);
+  r.packEigene = r.packEigene.filter(x => x && kennung(x.id) && text(x.text)).slice(0, 100).map(x => ({ id: x.id, text: x.text.slice(0, 160) }));
   r.titelfoto = fotoLesen(r.titelfoto);
   r.stationen = r.stationen.slice(0, 30).filter(s => s && typeof s === "object").map(q => {
     const s = fuellen(LEERE_STATION, q);
@@ -423,6 +426,11 @@ function reiseCheck(r) {
     else if (r.tempo === "entspannt" && r.stationen.length > 1 && verplant(r) / r.stationen.length < 3) dazu("tipp", "route", "Du willst es entspannt, bleibst aber im Schnitt keine drei Nächte pro Ort.");
     const fehlt = r.laender.filter(c => !r.stationen.some(s => landVon(r, s) === c));
     if (fehlt.length) dazu("tipp", "route", `Noch keine Station in: ${fehlt.map(landName).join(", ")}.`);
+  }
+  if (r.hatDatum && r.laender.some(c => !EU.has(c))) {
+    const tage = Math.round((new Date(abfahrt(r)) - new Date(heute())) / 864e5);
+    if (tage >= 0 && tage < 30) dazu("warnung", "vorher", "Die Reise beginnt in weniger als 30 Tagen. Kläre die Impfungen sofort, auch kurz vorher lohnt sich die Beratung noch.");
+    else if (tage >= 30 && tage <= 100) dazu("tipp", "vorher", "Mach jetzt einen Termin zur Impfberatung. Manche Impfungen brauchen mehrere Wochen.");
   }
   const b = budgetGesamt(r);
   if (b && r.laender.length) {

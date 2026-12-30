@@ -10,6 +10,7 @@ const AUFGABEN = {
   route: { titel: "Route vorschlagen", text: "Orte, Nächte und Etappen, passend zu deinen Angaben.", liest: true },
   unterkunft: { titel: "Unterkünfte finden", text: "Zu jeder Station zwei Häuser, die zu Stil und Budget passen.", liest: true, brauchtRoute: true },
   texte: { titel: "Magazintexte schreiben", text: "Ein Vorwort und zu jeder Station ein Artikel mit Tipps.", liest: true, brauchtRoute: true },
+  packen: { titel: "Packliste ergänzen", text: "Der Experte schaut auf Klima und Jahreszeit und nennt, was auf deiner Liste noch fehlt.", liest: true },
   frage: { titel: "Eigene Frage stellen", text: "Der Experte bekommt deine Reise mitgeliefert und kennt damit den Zusammenhang.", liest: false },
 };
 
@@ -63,6 +64,10 @@ ${NUR_JSON}
 {"vorwort":"...","texte":[{"station":1,"text":"...","tipps":["...","...","..."]}]}
 
 "station" ist die Nummer aus der Route oben.`;
+  if (aufgabe === "packen") return kopf + `Das steht schon auf unserer Packliste:\n${packliste(r).flatMap(g => g.teile.map(t => t.text)).join("; ")}\n\nAufgabe: Beschreibe in zwei bis drei Sätzen das Wetter an unseren Orten zur Reisezeit (Temperatur tags und nachts, Regen). Nenne dann höchstens zwölf Dinge, die auf der Liste fehlen und für genau diese Reise sinnvoll sind. Nichts wiederholen. Keine Medikamente mit Dosierung nennen, das klärt unsere Arztpraxis.
+
+${NUR_JSON}
+{"klima":"...","dazu":["...","..."]}`;
   return kopf + `Unsere Frage: ${eigene.trim() || "..."}\n\nAntworte auf Deutsch, kurz und konkret. Sag dazu, was wir vor dem Buchen noch prüfen sollten.`;
 }
 
@@ -123,6 +128,13 @@ function unterkuenfteAusAntwort(r, j) {
   const l = (Array.isArray(j.unterkuenfte) ? j.unterkuenfte : []).map(x => ({ i: Math.round(+x.station) - 1, name: satz(x.name, 100), warum: satz(x.warum, 240), preis: +x.preis > 0 ? Math.round(+x.preis) : null })).filter(x => x.name && r.stationen[x.i]);
   if (!l.length) throw new Error("In der Antwort steht keine Unterkunft zu deinen Stationen.");
   return l;
+}
+
+function packenAusAntwort(r, j) {
+  const da = new Set(packliste(r).flatMap(g => g.teile.map(t => flach(t.text))));
+  const dazu = [...new Set((Array.isArray(j.dazu) ? j.dazu : []).map(t => satz(t, 160)).filter(Boolean))].filter(t => !da.has(flach(t))).slice(0, 20);
+  if (!dazu.length) throw new Error("In der Antwort steht nichts Neues für die Packliste.");
+  return { klima: satz(j.klima, 800), dazu };
 }
 
 function texteAusAntwort(r, j) {

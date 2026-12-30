@@ -78,8 +78,8 @@ function heftSeiten(r) {
 
   dazu(fotoFlaeche(titelfoto, motiv, { stil: "inset:0", innen: `<div class="schleier"></div>`, quelle: "" }) + `<div class="b-titel"><div class="marke">FernSeiten</div><div style="display:flex;justify-content:space-between;font-weight:600;font-size:17px;margin-top:8px"><span>${r.heftFuer.trim() ? "Die Ausgabe für " + esc(r.heftFuer) : ""}</span><span>${r.hatDatum ? monat(abfahrt(r)) : ""}</span></div><div style="flex:1"></div><h1 style="font-size:${reiseTitel(r).length > 26 ? 58 : reiseTitel(r).length > 13 ? 76 : 104}px">${esc(reiseTitel(r))}</h1><p style="font:500 24px/1.3 var(--serif);margin-top:12px">${dauerText(r)}${r.stationen.length ? `, ${mehr(r.stationen.length, "Station", "Stationen")}` : ""}</p>${teaser.length ? `<div class="b-teaser">${teaser.map(s => `<div><b>${esc(ortsName(s))}</b>${esc(ortVon(s.ortId).text)}</div>`).join("")}</div>` : ""}</div>${quelleHeft(titelfoto)}`);
   const inhaltStelle = seiten.length;
-  const zeilen = r.stationen.length + (r.stationen.length ? 1 : 0) + (r.vorwort ? 1 : 0) + (r.heftKosten && r.laender.length ? 1 : 0) + (r.heftBuero ? 1 : 0);
-  const jeSeite = 15, inhaltSeiten = Math.max(1, Math.ceil(zeilen / jeSeite));
+  const zeilen = r.stationen.length + (r.stationen.length ? 1 : 0) + (r.vorwort ? 1 : 0) + (r.heftKosten && r.laender.length ? 1 : 0) + (r.heftBuero ? 1 : 0) + (r.heftVorher && r.laender.length ? 2 : 0);
+  const jeSeite = 13, inhaltSeiten = Math.max(1, Math.ceil(zeilen / jeSeite));
   for (let i = 0; i < inhaltSeiten; i++) seiten.push("");
 
   if (r.vorwort.trim()) dazu(fotoFlaeche(r.stationen.map(s => s.foto).find(f => f && f !== titelfoto) || titelfoto, motiv, { stil: "left:0;right:0;top:0;height:560px", quelle: quelleHeft(r.stationen.map(s => s.foto).find(f => f && f !== titelfoto) || titelfoto) }) + `<div style="padding:600px 58px 0"><h2>Bevor es losgeht</h2><div class="b-lead" style="font-size:23px;line-height:1.45;margin-top:18px">${absaetze(r.vorwort.slice(0, 900)).replace(/<p>/g, '<p style="margin-bottom:12px">')}</div></div>`, "Bevor es losgeht", "Ein paar Worte vorab");
@@ -109,6 +109,19 @@ function heftSeiten(r) {
   if (r.heftKosten && r.laender.length) {
     const k = kosten(r), max = Math.max(...k.werte.map(w => w.betrag), 1);
     dazu(`<div class="b-kopf"><h2>Was die Reise kostet</h2><div class="summe">${k.geschaetzt ? "ca. " : ""}${geld(k.gesamt, r.waehrung)}</div><p>${geld(Math.round(k.gesamt / personen(r)), r.waehrung)} pro Person.${k.geschaetzt ? ` Wahrscheinlich ${geld(k.unten, r.waehrung)} bis ${geld(k.oben, r.waehrung)}.` : ""}</p></div><div class="b-innen" style="padding-top:34px">${k.werte.filter(w => w.betrag).map(w => `<div class="b-balken"><div><span>${POSTEN[w.p]}</span><span>${w.geschaetzt ? "ca. " : ""}${geld(w.betrag, r.waehrung)}</span></div><div><i class="${w.geschaetzt ? "" : "echt"}" style="width:${(w.betrag / max * 100).toFixed(1)}%"></i></div></div>`).join("")}<p class="grau" style="font-size:13.5px;margin-top:22px">Orange sind echte Preise. Alles andere sind grobe Richtwerte und kann deutlich abweichen, vor allem in der Hochsaison.</p></div>`, "Was die Reise kostet", "Überschlag mit allen Posten");
+  }
+
+  if (r.heftVorher && r.laender.length) {
+    const bekannt = r.laender.filter(c => LAND_IMPFUNGEN[c]), fremd = r.laender.filter(c => !LAND_IMPFUNGEN[c]);
+    const fuss = `<div class="grau" style="position:absolute;left:58px;right:58px;bottom:62px;font-size:11.5px;line-height:1.45">Quellen: Reiseimpfempfehlungen von STIKO und DTG, Ländertabellen Stand ${IMPF_STAND}; Malaria-Gebiete: Auswärtiges Amt. Ersetzt keine Beratung in der Arztpraxis, aktuelle Ausbrüche sind nicht berücksichtigt.</div>`;
+    const land = c => { const x = LAND_IMPFUNGEN[c], namen = t => kuerzel(t).map(k => IMPFUNGEN[k][0]).join(", "); return `<div class="b-impf"><h3>${esc(landName(c))}</h3><p><b>Für alle:</b> ${namen(x.alle) ? namen(x.alle) + " und " : ""}Standardimpfungen</p><p><b>Je nach Risiko:</b> ${namen(x.risiko)}</p>${kuerzel(x.risiko).includes("DE") ? "<p>Dengue: nur für Personen, die nachweislich schon einmal Dengue hatten.</p>" : ""}${(x.notiz || []).map(n => `<p>${esc(n)}</p>`).join("")}<p><b>Malaria:</b> ${x.malaria ? (MALARIA[c] ? esc(MALARIA[c]) : "Es gibt ein Risiko, Gebiete siehe Länderliste der DTG (dtg.org).") : "kein Risiko bekannt."}</p></div>`; };
+    for (let v = 0; v < Math.max(bekannt.length, 1); v += 2) dazu(`<div class="b-innen"><h2>${v ? "Impfungen, weiter" : "Impfungen"}</h2>${v ? "" : `<p style="margin:12px 0 0">Früh beraten lassen, manche Impfungen brauchen mehrere Termine.</p>`}${bekannt.slice(v, v + 2).map(land).join("")}${v + 2 >= bekannt.length ? `<div class="b-impf"><h3>Standardimpfungen</h3>${standardImpfungen(r).map(t => `<p>${esc(t)}</p>`).join("")}${fremd.length ? `<p>Für ${fremd.map(c => esc(landName(c))).join(", ")} bitte in der Ländertabelle des Robert Koch-Instituts nachsehen.</p>` : ""}</div>` : ""}</div>${fuss}`, v ? "" : "Impfungen", "Empfehlungen von STIKO und DTG");
+    // Packliste in zwei Spalten, bei vielen Einträgen auf mehrere Seiten.
+    const zeilen = packliste(r).flatMap(g => [{ kopf: g.gruppe, h: 40 }, ...g.teile.map(t => ({ text: t.text, h: 9 + 19 * Math.ceil(t.text.length / 38) }))]);
+    const spaltenListe = [[]]; let hoehe = 0;
+    zeilen.forEach((z, i) => { const mit = z.kopf && zeilen[i + 1] ? z.h + zeilen[i + 1].h : z.h; if (hoehe + mit > 915) { spaltenListe.push([]); hoehe = 0; } spaltenListe[spaltenListe.length - 1].push(z); hoehe += z.h; });
+    const sp = l => `<div>${(l || []).map(z => (z.kopf ? `<h3>${esc(z.kopf)}</h3>` : `<div class="b-pack"><i></i><span>${esc(z.text)}</span></div>`)).join("")}</div>`;
+    for (let v = 0; v < spaltenListe.length; v += 2) dazu(`<div class="b-innen"><h2>${v ? "Packliste, weiter" : "Packliste"}</h2><div class="b-spalten" style="margin-top:8px">${sp(spaltenListe[v])}${sp(spaltenListe[v + 1])}</div></div>`, v ? "" : "Packliste", "Zum Abhaken vor der Abreise");
   }
 
   if (r.heftBuero) {
