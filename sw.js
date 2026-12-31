@@ -1,5 +1,5 @@
 // Macht die App ohne Internet nutzbar. Eigene Dateien: erst Netz, bei Funkstille der Vorrat. Fotos: erst der Vorrat.
-const VORRAT = "fernseiten-12", FOTOS = "fernseiten-fotos";
+const VORRAT = "fernseiten-13", FOTOS = "fernseiten-fotos";
 const DATEIEN = ["./", "index.html", "stil.css", "daten.js", "rechnen.js", "reisezeit.js", "warnungen.js", "strecke.js", "vorbereitung.js", "fotos.js", "experte.js", "heft.js", "begleiter.js", "verbindungen.js", "tagebuch.js", "seiten.js", "app.js", "jspdf.js", "html2canvas.js",
   "schrift-titel.woff2", "schrift-titel-ext.woff2", "schrift-text.woff2", "schrift-text-ext.woff2", "start-hoch.jpg", "start-breit.jpg", "himmel.jpg", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 const FEST = /(jspdf|html2canvas)\.js$|\.(woff2|png|jpg)$/;
