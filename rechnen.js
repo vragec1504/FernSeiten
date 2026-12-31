@@ -144,9 +144,10 @@ const LEERE_REISE = {
   stationen: [], eigeneBetraege: {}, bezahlt: [],
   titelfoto: null, heftFuer: "", vorwort: "", heftKosten: true, heftBuero: true, heftBudget: true, heftVorher: true,
   packFertig: [], packWeg: [], packEigene: [],
+  status: "", regelStufen: {}, tacheles: null, buchungen: {}, buchEigene: [], kasseRahmen: null, kasseKurs: null, ausgaben: [],
 };
 const LEERE_STATION = {
-  ort: "", ortId: "", land: "", naechte: 2, unterkunft: "", haeuser: [], notiz: "", kosten: null, bezahlt: false,
+  ort: "", ortId: "", land: "", naechte: 2, unterkunft: "", haeuser: [], planb: [], notiz: "", kosten: null, bezahlt: false,
   foto: null, heftText: "", tipps: [], weiter: "offen", halbeStunden: 0, geschaetzt: false, breite: null, laenge: null,
 };
 const klon = x => JSON.parse(JSON.stringify(x));
@@ -154,7 +155,7 @@ const klon = x => JSON.parse(JSON.stringify(x));
 function neueReise() {
   const id = neueId();
   const r = { ...klon(LEERE_REISE), id, gruppe: id, geaendert: Date.now(), ankunft: tagPlus(heute(), 90) };
-  return { ...r, reisende: standardReisende() || r.reisende };
+  return { ...r, ...standardRegeln(), reisende: standardReisende() || r.reisende };
 }
 
 // Die übliche Reisegruppe, auf Wunsch gemerkt. Das Alter wächst mit jedem vollen Jahr seit dem Speichern mit.
@@ -211,7 +212,15 @@ function reiseLesen(roh) {
   r.unterkuenfte = r.unterkuenfte.filter(k => k in WAHL.unterkunft);
   r.interessen = r.interessen.filter(k => k in WAHL.interessen);
   r.regeln = r.regeln.filter(k => k in WAHL.regeln);
-  r.eigeneRegeln = r.eigeneRegeln.filter(x => typeof x === "string");
+  Object.assign(r, regelnSaeubern(r));
+  r.status = Object.hasOwn(STATUS, r.status) ? r.status : "";
+  r.kasseRahmen = betrag(r.kasseRahmen);
+  r.kasseKurs = Number.isFinite(r.kasseKurs) && r.kasseKurs > 0 ? r.kasseKurs : null;
+  const tag = w => typeof w === "string" && /^\d{4}-\d\d-\d\d$/.test(w) && !isNaN(new Date(w));
+  r.ausgaben = r.ausgaben.filter(x => x && Number.isFinite(x.betrag) && x.betrag > 0 && tag(x.tag)).slice(0, 2000).map(x => ({ id: kennung(x.id) || neueId(), betrag: x.betrag, fremd: Number.isFinite(x.fremd) ? x.fremd : null, text: text(x.text).slice(0, 80), art: Object.hasOwn(KASSEN_ART, x.art) ? x.art : "sonst", tag: x.tag }));
+  r.buchEigene = r.buchEigene.filter(x => x && kennung(x.id) && text(x.text)).slice(0, 60).map(x => ({ id: x.id, text: x.text.slice(0, 160) }));
+  const punkte = r.tacheles && tag(r.tacheles.stand) && Array.isArray(r.tacheles.punkte) ? r.tacheles.punkte.filter(p => p && text(p.titel)).slice(0, 8).map(p => ({ titel: p.titel.slice(0, 120), text: text(p.text).slice(0, 600) })) : [];
+  r.tacheles = punkte.length ? { stand: r.tacheles.stand, punkte } : null;
   r.ankunft = /^\d{4}-\d\d-\d\d$/.test(r.ankunft) && !isNaN(new Date(r.ankunft)) ? r.ankunft : tagPlus(heute(), 90);
   r.schritt = ganz(r.schritt, 0, 8, 0);
   r.variante = ganz(r.variante, 0, 25, 0);
@@ -250,8 +259,12 @@ function reiseLesen(roh) {
     s.laenge = Number.isFinite(s.laenge) && Math.abs(s.laenge) <= 180 ? s.laenge : null;
     s.foto = fotoLesen(s.foto);
     s.haeuser = s.haeuser.filter(h => h && text(h.name)).slice(0, 2).map(h => ({ name: h.name.slice(0, 100), warum: text(h.warum).slice(0, 240), preis: betrag(h.preis) || null }));
+    s.planb = s.planb.filter(b => b && text(b.titel)).slice(0, 6).map(b => ({ titel: b.titel.slice(0, 120), text: text(b.text).slice(0, 700) }));
     return s;
   });
+  // Buchungen zu Stationen, die es nicht mehr gibt, fallen weg.
+  const da = new Set(r.stationen.map(s => s.id));
+  r.buchungen = Object.fromEntries(Object.entries(r.buchungen).filter(([k, b]) => /^[\w:-]{1,80}$/.test(k) && b && typeof b === "object" && (!/^(bett|weg):/.test(k) || da.has(k.split(":")[1]))).map(([k, b]) => [k, { ok: b.ok === true, nr: text(b.nr).slice(0, 80), stand: text(b.stand).slice(0, 400) }]));
   anreiseAufraeumen(r);
   return r;
 }
@@ -520,7 +533,7 @@ function reiseCheck(r) {
   if (!r.laender.length) dazu("tipp", "ziel", "Wähle ein Reiseziel, dann prüft die App auch den Links- und Rechtsverkehr.");
   for (const c of r.laender.filter(vollWarnung)) dazu("warnung", "ziel", `Reisewarnung für ${landName(c)}. ${VERSICHERT}`);
   for (const c of r.laender.filter(teilWarnung)) dazu("warnung", "ziel", `Teilreisewarnung für ${landName(c)}: Einzelne Regionen sind betroffen. ${VERSICHERT}`);
-  if (r.hatDatum && (r.mitAnreise ? abfahrt(r) : r.ankunft) < heute()) dazu("warnung", "zeit", "Der Termin liegt in der Vergangenheit.");
+  if (r.hatDatum && r.status !== "gemacht" && letzterTag(r) < heute()) dazu("warnung", "zeit", "Der Termin liegt in der Vergangenheit.");
   const schwach = schwacheZeit(r), zeit = besteZeit(r);
   if (schwach) dazu("tipp", "zeit", `${schwach.laender.map(landName).join(" und ")}: ${monateText(schwach.monate)} liegt außerhalb der guten Reisezeit. Besser: ${monateText(schwach.besser)}.`);
   if (zeit && !zeit.monate.length) dazu("tipp", "zeit", `${zeit.laender.map(landName).join(" und ")} haben keine gemeinsame gute Reisezeit. Plane lieber zwei Reisen.`);
@@ -560,7 +573,7 @@ function reiseCheck(r) {
     else dazu("gut", "route", "Alle Nächte sind verplant.");
     for (const s of r.stationen) if (faehrtSelbst(r, s) && s.halbeStunden > r.maxFahrstunden * 2) dazu("warnung", "route", `Ab ${ortText(s)} sitzt du ${s.geschaetzt ? "ca. " : ""}${stundenText(s.halbeStunden)} am Steuer, dein Limit sind ${stundenText(r.maxFahrstunden * 2)} Plane einen Zwischenstopp oder flieg die Strecke.`);
     const kurz = r.stationen.filter(s => s.naechte === 1);
-    if (r.regeln.includes("keineEineNacht") && kurz.length) dazu("warnung", "route", `Nur eine Nacht in: ${kurz.map(ortText).join(", ")}. Du wolltest keine Einzelnächte.`);
+    if (r.regeln.includes("keineEineNacht") && kurz.length) dazu(stufeVon(r, "k:keineEineNacht") === "wunsch" ? "tipp" : "warnung", "route", `Nur eine Nacht in: ${kurz.map(ortText).join(", ")}. Du wolltest keine Einzelnächte.`);
     else if (r.tempo === "entspannt" && r.stationen.length > 1 && verplant(r) / r.stationen.length < 3) dazu("tipp", "route", "Du willst es entspannt, bleibst aber im Schnitt keine drei Nächte pro Ort.");
     const fehlt = r.laender.filter(c => !r.stationen.some(s => landVon(r, s) === c));
     if (fehlt.length) dazu("tipp", "route", `Noch keine Station in: ${fehlt.map(landName).join(", ")}.`);

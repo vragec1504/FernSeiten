@@ -86,7 +86,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--zeichen); outlin
 /* Reise */
 .reisekopf { min-height: 330px; color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 10px) var(--rand) 34px; }
 .reisekopf > :not(.bild, .schleier, .nachweis, svg) { position: relative; z-index: 1; } .reisekopf h1 { font-size: clamp(38px, 8vw, 68px); overflow-wrap: anywhere; } .reisekopf .rund { background: #00292b80; }
-.reiter { position: sticky; top: 0; z-index: 5; background: var(--grund); border-bottom: 1px solid var(--linie); padding: env(safe-area-inset-top) var(--rand) 0; display: flex; gap: clamp(13px, 4vw, 26px); overflow-x: auto; scrollbar-width: none; }
+.reiterleiste { position: sticky; top: 0; z-index: 5; background: var(--grund); border-bottom: 1px solid var(--linie); padding-top: env(safe-area-inset-top); } .reiter { padding: 0 var(--rand); display: flex; gap: clamp(13px, 4vw, 26px); overflow-x: auto; scrollbar-width: none; }
 .reiter button { flex: none; min-height: 52px; padding: 0; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--leise); font-weight: 600; } .reiter button[aria-current=page] { color: var(--text); border-color: var(--koralle); }
 .reiseinhalt { max-width: 860px; margin: 0 auto; padding: 26px var(--rand) calc(env(safe-area-inset-bottom) + 60px); display: grid; gap: 32px; }
 .grosszahl { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .grosszahl b { font: 800 52px/1 var(--serif); letter-spacing: -.03em; color: var(--kontur); }
@@ -150,3 +150,17 @@ a.aufgabe { color: inherit; text-decoration: none; }
 .routenort { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var(--linie); }
 .antworttext { white-space: pre-wrap; overflow-wrap: anywhere; }
 .denkt { display: grid; gap: 14px; } .denkt i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--feld) 30%, var(--zeichen) 50%, var(--feld) 70%); background-size: 300% 100%; animation: denkt 2s linear infinite; } @keyframes denkt { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.wann { display: block; color: var(--akzent); font-weight: 600; }
+.kacheln.vier { grid-template-columns: repeat(2, 1fr); } @media (min-width: 620px) { .kacheln.vier { grid-template-columns: repeat(4, 1fr); } }
+.buchung { border-top: 1px solid var(--linie); padding: 4px 0; } .buchung .pack { border: 0; font-weight: 600; } .buchung .unter { padding: 0 0 8px 36px; display: grid; gap: 6px; } .buchung .unter:empty { display: none; } .buchung .link { justify-self: start; padding: 4px 0; }
+.countdown b { display: block; font: 800 clamp(92px, 28vw, 150px)/.9 var(--serif); letter-spacing: -.05em; color: var(--kontur); } .countdown span { display: block; font-weight: 600; font-size: 18px; margin-top: 10px; }
+.tagesliste { display: grid; } .tagesliste button { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 48px; padding: 10px 0; border: 0; border-top: 1px solid var(--linie); background: none; text-align: left; } .tagesliste button span:last-child:not(:first-child) { flex: none; }
+.heute { background: var(--tiefe); color: #fff; border-radius: 6px; padding: 22px 20px; display: grid; gap: 12px; } .heute h2 { font-size: clamp(30px, 8vw, 42px); } .heute .knopf { color: #fff; border-color: #9fd9d3; }
+.tag { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 13px 0; border-top: 1px solid var(--linie); } .tag > div { display: grid; gap: 3px; } .tag > div > b { font: 700 18px/1.25 var(--serif); } .tag .wann2 { font-weight: 600; color: var(--akzent); } .tag .link { justify-self: start; padding: 6px 0; } .tag.jetzt { background: var(--karte); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: 6px; }
+.ausweich { border: 1.5px solid var(--linie); border-radius: 6px; padding: 10px 12px 4px; margin-top: 6px; background: var(--grund); }
+.zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ausgabe { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linie); } .ausgabe > div { display: grid; } .ausgabe .rund { color: var(--leise); } .ausgabe .rund svg { width: 16px; height: 16px; }
+.regelzeile { display: grid; grid-template-columns: minmax(0, 1fr) 136px 44px; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--linie); overflow-wrap: anywhere; }
+.zweispaltig > div { grid-template-columns: 92px 1fr; align-items: start; }
+.kachel.option { display: grid; gap: 5px; font-weight: 400; } input[type=date] { min-width: 0; }
+.reiter { --l: 0px; --r: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); } .reiter.links { --l: 64px; } .reiter.rechts { --r: 64px; }

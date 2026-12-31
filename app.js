@@ -1,6 +1,6 @@
 // Oberfläche der App: Startseite, Fragen, Reise, Reiseexperte und Fotos.
 "use strict";
-const VERSION = "2.0";
+const VERSION = "2.1";
 
 const ZEICHEN = Object.fromEntries(Object.entries({
   zurueck: '<path d="M15 5l-7 7 7 7"/>', hoch: '<path d="M6 15l6-6 6 6"/>', runter: '<path d="M6 9l6 6 6-6"/>', weg: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -21,7 +21,8 @@ const FRAGEN = [
   ["regeln", "Reiseregeln", "Was muss auf jeden Fall passen?", "Wähle deine festen Regeln oder schreib eigene dazu."],
 ];
 const ZIEL_FRAGE = String(FRAGEN.findIndex(f => f[0] === "ziel"));
-const REITER = { route: "Route", kosten: "Kosten", vorher: "Vorher", magazin: "Magazin", experte: "Experte", angaben: "Angaben" };
+const ZEIT_FRAGE = String(FRAGEN.findIndex(f => f[0] === "zeit"));
+const REITER = { route: "Route", kosten: "Kosten", vorher: "Vorher", buchen: "Buchen", unterwegs: "Unterwegs", kasse: "Reisekasse", magazin: "Magazin", experte: "Experte", angaben: "Angaben" };
 
 // ---------- Speicher ----------
 const LAGER = "fernseiten.reisen";
@@ -60,7 +61,7 @@ function lesen() {
   if (gewechselt && blatt.open) blatt.close();
   zeigen();
   if (gewechselt && !nurReiter) scrollTo(0, 0);
-  if (gewechselt && nurReiter) { const k = $(".reiter"); if (k && scrollY > k.offsetTop) scrollTo(0, k.offsetTop); }
+  if (gewechselt && nurReiter) { const k = $(".reiterleiste"); if (k && scrollY > k.offsetTop) scrollTo(0, k.offsetTop); }
 }
 /** Zeichnet eine Fläche neu und lässt Cursor und Rollstand, wo sie waren. */
 function setzen(ziel, html) {
@@ -72,8 +73,10 @@ function setzen(ziel, html) {
   if (e) { e.focus({ preventScroll: true }); try { if (von !== null) e.setSelectionRange(von, von); } catch {} }
   bilderFuellen(ziel);
   const reiter = ziel.querySelector('.reiter [aria-current="page"]');
-  if (reiter) { const n = reiter.parentElement, links = reiter.offsetLeft - n.offsetLeft; if (links < n.scrollLeft + 10 || links + reiter.offsetWidth > n.scrollLeft + n.clientWidth - 10) n.scrollLeft = links - (n.clientWidth - reiter.offsetWidth) / 2; }
+  if (reiter) { const n = reiter.parentElement, links = reiter.offsetLeft - n.offsetLeft; if (links < n.scrollLeft + 10 || links + reiter.offsetWidth > n.scrollLeft + n.clientWidth - 10) n.scrollLeft = links - (n.clientWidth - reiter.offsetWidth) / 2; reiterRand(n); }
 }
+/** Blendet die Reiterleiste dort aus, wo es noch weitergeht. */
+function reiterRand(n) { n.classList.toggle("links", n.scrollLeft > 4); n.classList.toggle("rechts", n.scrollLeft + n.clientWidth < n.scrollWidth - 4); }
 function zeigen() {
   const r = ort.id && reiseMit(ort.id);
   setzen(app, ort.art === "start" ? startseite() : ort.art === "frage" ? frageSeite(r, ort.n) : reiseSeite(r));
@@ -117,6 +120,7 @@ function holen(r, feld) {
   if (feld.startsWith("p:")) return r.reisende[feld.split(":")[1]].alter;
   if (feld.startsWith("n:")) return r.reisende[feld.split(":")[1]].name;
   if (feld.startsWith("b:")) return r.eigeneBetraege[feld.slice(2)];
+  if (feld.startsWith("q:")) return nummerVon(r, feld.slice(2));
   return r[feld];
 }
 const GRENZEN = { naechte: [1, 180], flexTage: [0, 14], maxFahrstunden: [1, 12], verbrauch: [3, 25], "s.naechte": [1, 180], "s.halbeStunden": [0, 60] };
@@ -133,6 +137,7 @@ function ablegen(r, feld, wert) {
   } else if (feld.startsWith("n:")) r.reisende[feld.split(":")[1]].name = wert.slice(0, 40);
   else if (feld.startsWith("p:")) r.reisende[feld.split(":")[1]].alter = wert === null ? null : Math.min(wert, 120);
   else if (feld.startsWith("b:")) { const k = feld.slice(2); if (wert === null) { delete r.eigeneBetraege[k]; r.bezahlt = r.bezahlt.filter(x => x !== k); } else r.eigeneBetraege[k] = wert; }
+  else if (feld.startsWith("q:")) { const b = r.buchungen[feld.slice(2)]; if (b) b.nr = wert.slice(0, 80); }
   else if (feld === "anreiseMit") anreiseWaehlen(r, wert);
   else r[feld] = wert;
 }
@@ -148,13 +153,13 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); installFrage 
 addEventListener("appinstalled", () => { installFrage = null; melden("FernSeiten liegt jetzt auf dem Home-Bildschirm."); });
 
 function startseite() {
-  const gruppen = [...new Map([...reisen].sort((a, b) => a.geaendert - b.geaendert).map(r => [r.gruppe, r])).values()].reverse();
   const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   return `${appBild("start", "held", `<div class="schleier"></div><div class="kopfzeile"><h1>Fern&shy;Seiten</h1></div><div class="unten"><h2>Reisen, frei geplant</h2><p>Lege Ziel, Budget und Wünsche fest. Kein Paket, keine Vorgaben.</p>${knopf("neu", "Neue Reise", { klasse: "haupt" })}</div>`)}
 <div class="inhalt">
 ${lesefehler ? `<p class="fehler">Deine gespeicherten Reisen ließen sich nicht lesen. Sie werden nicht überschrieben.</p>` : ""}
 ${installiert() ? "" : `<section class="band"><h2>Als App installieren</h2>${installFrage ? `<p>Dann hat FernSeiten ein eigenes Symbol und läuft auch ohne Internet.</p><div>${knopf("installieren", "App installieren", { klasse: "haupt" })}</div>` : apple ? `<ol><li>Öffne diese Seite in Safari und tippe auf das Teilen-Symbol.</li><li>Wähle „Zum Home-Bildschirm“.</li><li>Starte FernSeiten ab jetzt über das neue Symbol.</li></ol><p class="leise klein">Am besten vor der ersten Reise. Was du hier im Browser anlegst, taucht in der installierten App nicht auf.</p>` : `<p>Öffne das Menü deines Browsers und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>`}</section>`}
-<section class="stapel"><h2>Meine Reisen</h2>${gruppen.length ? `<div class="regal">${gruppen.map(r => { const n = reisen.filter(x => x.gruppe === r.gruppe).length; return `<button class="titelheft" data-a="oeffnen" data-w="${r.id}">${fotoFlaeche(titelFoto(r), motivVon(r), { innen: `<div class="schleier"></div><span>FernSeiten</span><span>${esc(reiseTitel(r))}</span>` })}<div><strong>${esc(reiseTitel(r))}</strong><span class="leise klein">${r.fertig ? `${dauerText(r)}${n > 1 ? `, ${n} Varianten` : ""}` : `Frage ${r.schritt + 1} von ${FRAGEN.length}`}</span></div></button>`; }).join("")}</div>` : `<p class="leise">Noch keine Reise angelegt.</p>`}</section>
+<section class="stapel"><h2>Meine Reisen</h2>${reisen.length ? regal(reisen) : `<p class="leise">Noch keine Reise angelegt.</p>`}</section>
+${regelnStart()}
 <section class="stapel"><h2>Zu zweit planen</h2><p>Schick eine Reise aus der App per Nachricht. Wer sie bekommt, kopiert die ganze Nachricht und fügt sie hier ein.</p><div class="reihe">${knopf("einfuegen", "Reise einfügen")}${reisen.length ? knopf("sicherung", "Alle Reisen sichern") : ""}${knopf("sicherungLesen", "Sicherung einlesen")}</div><input type="file" id="sicherungsdatei" accept=".json,application/json" hidden></section>
 <p class="leise klein">Deine Reisen liegen nur auf diesem Gerät. Wird die App gelöscht, sind sie weg. Version ${VERSION}</p></div>`;
 }
@@ -203,7 +208,7 @@ function frageInhalt(r, k) {
     case "unterwegs": return `${kacheln(r, "unterwegs", "unterwegs", "Fortbewegung")}${willFahren(r) ? `${r.laender.some(c => LINKSVERKEHR.has(c)) || !r.laender.length ? kacheln(r, "andereSeite", "andereSeite", "Linksverkehr ist für mich") : ""}${zaehler("maxFahrstunden", r.maxFahrstunden, "Höchstens am Tag fahren", 1, 12, `${r.maxFahrstunden} Std.`)}${willMieten(r) ? schalter(r, "automatik", "Nur mit Automatik") : ""}` : ""}${r.laender.length ? `<p class="leise">${r.laender.map(c => `${esc(landName(c))}: ${LINKSVERKEHR.has(c) ? "Linksverkehr" : "Rechtsverkehr"}`).join(" · ")}</p>` : ""}`;
     case "flug": { const art = anreiseArt(r); return (mitAuto(r) ? kacheln(r, "anreiseMit", "anreiseMit", "Anreise mit") : "") + (art === "auto" ? `${startKnopf(r)}${r.start ? streckenTeil(r) : ""}${textfeld(r, "anreiseKm", "Andere Strecke einfach, in Kilometern", strecke(r) ? `${zahl(strecke(r).hinKm)} berechnet` : `ca. ${zahl(autoKm({ ...r, anreiseKm: null }))} geschätzt`, { art: "zahl", hilfe: "Nur ausfüllen, wenn du anders fährst als berechnet." })}${zaehler("verbrauch", r.verbrauch, "Verbrauch auf 100 km", 3, 25, `${r.verbrauch} l`)}${textfeld(r, "anreiseMaut", "Maut, Vignetten und Fähre, hin und zurück", "noch offen", { art: "zahl" })}<p class="leise">Grob ${mehr(anreiseStunden(r), "Stunde", "Stunden")} reine Fahrt je Richtung. ${r.hinNaechte || r.rueckNaechte ? `Zwischenübernachtungen: hin ${r.hinNaechte}, zurück ${r.rueckNaechte}. Ändern kannst du sie bei der Reisezeit.` : "Eine Zwischenübernachtung trägst du bei der Reisezeit ein."}</p>` : art === "bahn" ? `${startKnopf(r)}${kacheln(r, "umstiege", "umstiege", "Umstiege")}${kacheln(r, "bahnKlasse", "bahnKlasse", "Klasse")}` : `${kacheln(r, "umstiege", "umstiege", "Umstiege")}${kacheln(r, "flugklasse", "flugklasse", "Klasse")}`); }
     case "stil": return `${kacheln(r, "interessen", "interessen", "Interessen")}${kacheln(r, "tempo", "tempo", "Tempo")}`;
-    default: return `${kacheln(r, "regeln", "regeln", "")}<div class="stapel">${r.eigeneRegeln.length ? `<div class="marken">${r.eigeneRegeln.map((t, i) => `<button data-a="regelWeg" data-w="${i}" aria-label="Regel entfernen: ${esc(t)}">${esc(t)}${ZEICHEN.weg}</button>`).join("")}</div>` : ""}<label class="feld"><span>Eigene Regel</span><input type="text" id="eigeneRegel" placeholder="z. B. höchstens drei Hotels" autocomplete="off"></label><div>${knopf("regelDazu", "Regel hinzufügen")}</div></div>`;
+    default: return regelnInhalt(r);
   }
 }
 const startKnopf = r => `<div class="feld"><span id="startname">Startadresse</span><button class="kachel" id="startadresse" data-a="start" aria-labelledby="startname startadresse" aria-haspopup="dialog" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${r.start ? esc(r.start.text) : "Adresse eingeben"}</span><span style="width:20px;height:20px;flex:none;color:var(--zeichen)">${ZEICHEN.runter}</span></button></div>`;
@@ -285,18 +290,18 @@ ${notizen}<p class="leise klein">Richtwerte nach dem langjährigen Klima, das We
 function reiseSeite(r) {
   const f = titelFoto(r), varianten = reisen.filter(x => x.gruppe === r.gruppe).sort((a, b) => a.variante - b.variante);
   return `${fotoFlaeche(f, motivVon(r), { klasse: "reisekopf", innen: `<div class="schleier"></div><div class="reihe" style="justify-content:space-between">${rund("heim", "zurueck", "Zur Startseite")}<div class="reihe">${rund("titelfoto", "foto", "Titelfoto ändern")}${rund("senden", "teilen", "Reise senden")}${rund("menue", "mehr", "Mehr")}</div></div><div><h1>${esc(reiseTitel(r))}</h1><p>${zeitraumText(r, true)}, ${dauerText(r)}</p></div>`, quelle: nachweis(f) })}
-<nav class="reiter" data-roll="reiter" aria-label="Bereiche der Reise">${Object.entries(REITER).map(([k, t]) => `<button data-a="reiter" data-w="${k}" ${ort.reiter === k ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav>
-<div class="reiseinhalt">${varianten.length > 1 ? `<div class="reihe">${varianten.map(v => `<button class="kachel" data-a="oeffnen" data-w="${v.id}" aria-pressed="${v.id === r.id}">Variante ${buchstabe(v)}</button>`).join("")}<button class="link" data-a="vergleichen">Vergleichen</button></div>` : ""}${{ route: routeInhalt, kosten: kostenInhalt, vorher: vorherInhalt, magazin: magazinInhalt, experte: expertenInhalt, angaben: angabenInhalt }[ort.reiter](r)}</div>`;
+<div class="reiterleiste"><nav class="reiter" data-roll="reiter" aria-label="Bereiche der Reise">${Object.entries(REITER).map(([k, t]) => `<button data-a="reiter" data-w="${k}" ${ort.reiter === k ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav></div>
+<div class="reiseinhalt">${varianten.length > 1 ? `<div class="reihe">${varianten.map(v => `<button class="kachel" data-a="oeffnen" data-w="${v.id}" aria-pressed="${v.id === r.id}">Variante ${buchstabe(v)}</button>`).join("")}<button class="link" data-a="vergleichen">Vergleichen</button></div>` : ""}${{ route: routeInhalt, kosten: kostenInhalt, vorher: vorherInhalt, buchen: buchenInhalt, unterwegs: unterwegsInhalt, kasse: kasseInhalt, magazin: magazinInhalt, experte: expertenInhalt, angaben: angabenInhalt }[ort.reiter](r)}</div>`;
 }
 const checkListe = l => (l.length ? `<section class="stapel"><h2>Reise-Check</h2><div class="hinweise">${l.map(h => `<button class="${h.art}" data-a="hinweis" data-w="${h.ziel}">${ZEICHEN[h.art]}<span>${esc(h.text)}</span></button>`).join("")}</div></section>` : "");
 
 function routeInhalt(r) {
   const v = verplant(r), rest = r.naechte - v, ganze = Math.max(v, r.naechte);
-  if (!r.stationen.length) return `<section class="stapel"><h2>Stell dir deine Route zusammen</h2><p>Ort für Ort, so lange du willst, in jeder Reihenfolge. ${ORTE.some(o => r.laender.includes(o.land)) ? "Die App schlägt dir passende Orte vor." : "Oder lass dir vom Reiseexperten eine erste Route vorschlagen."}</p><div class="reihe">${knopf("stationNeu", "Erste Station anlegen", { klasse: "haupt" })}${aufgabeStart("route", "Route vom Reiseexperten", "knopf")}</div></section>${streckenTeil(r)}${checkListe(reiseCheck(r))}`;
+  if (!r.stationen.length) return `<section class="stapel"><h2>Stell dir deine Route zusammen</h2><p>Ort für Ort, so lange du willst, in jeder Reihenfolge. ${ORTE.some(o => r.laender.includes(o.land)) ? "Die App schlägt dir passende Orte vor." : "Oder lass dir vom Reiseexperten eine erste Route vorschlagen."}</p><div class="reihe">${knopf("stationNeu", "Erste Station anlegen", { klasse: "haupt" })}${aufgabeStart("route", "Route vom Reiseexperten", "knopf")}</div></section>${streckenTeil(r)}${tachelesKasten(r)}${checkListe(reiseCheck(r))}`;
   const plan = anreiseArt(r) === "auto" ? "" : karte(r, 678, 380);
   return `<section><div class="grosszahl"><b>${v}</b><span>von ${mehr(r.naechte, "Nacht", "Nächten")} verplant</span></div><div class="naechte" aria-hidden="true">${r.stationen.map(s => `<i style="width:${s.naechte / ganze * 100}%"></i>`).join("")}</div>${rest < 0 ? `<button class="link" data-a="dauerAnpassen">Reisedauer auf ${naechteText(v)} setzen</button>` : ""}</section>
 <section class="stapel" style="gap:0">${r.stationen.map((s, i) => `<div class="station">${fotoFlaeche(s.foto, motivVon(r, s), { klein: true })}<button class="auf" data-a="station" data-w="${i}"><b><span class="nr">${i + 1}</span> ${esc(ortText(s))}</b><span class="leise klein">${naechteText(s.naechte)}, ${tageText(r, i)}</span>${s.unterkunft ? `<span class="klein">${esc(s.unterkunft)}</span>` : s.haeuser.length ? `<span class="klein teilwarnung">Unterkunft auswählen</span>` : ""}</button><div class="ordnen">${rund("schieben", "hoch", `${ortText(s)} nach vorn schieben`, `${i}|-1`, i === 0)}${rund("schieben", "runter", `${ortText(s)} nach hinten schieben`, `${i}|1`, i === r.stationen.length - 1)}</div></div><div class="etappe">${esc(etappenText(r, i))}${i === r.stationen.length - 1 ? " zur Abreise" : ""}</div>`).join("")}
-${r.stationen.length < 30 ? knopf("stationNeu", "Station hinzufügen", { klasse: "haupt breit" }) : ""}</section>${plan ? `<section class="stapel"><h2>Lageskizze</h2><div class="karte">${plan.replace(/width="\d+" height="\d+" style="/, 'style="width:100%;height:auto;')}</div></section>` : ""}${streckenTeil(r)}${checkListe(reiseCheck(r))}`;
+${r.stationen.length < 30 ? knopf("stationNeu", "Station hinzufügen", { klasse: "haupt breit" }) : ""}</section>${plan ? `<section class="stapel"><h2>Lageskizze</h2><div class="karte">${plan.replace(/width="\d+" height="\d+" style="/, 'style="width:100%;height:auto;')}</div></section>` : ""}${streckenTeil(r)}${tachelesKasten(r)}${checkListe(reiseCheck(r))}`;
 }
 
 let postenAuf = "";
@@ -339,7 +344,7 @@ const pdfKnopf = r => {
 };
 
 /** Mit Schlüssel startet die Aufgabe in der App. Ohne kopiert der Tipp die Frage und öffnet Claude. */
-const aufgabeStart = (k, innen, klasse = "aufgabe") => (schluessel() || k === "frage" ? `<button class="${klasse}" data-a="aufgabe" data-w="${k}">${innen}</button>` : `<a class="${klasse}" data-a="aufgabe" data-w="${k}" href="${CLAUDE}" target="_blank" rel="noopener">${innen}</a>`);
+const aufgabeStart = (k, innen, klasse = "aufgabe") => (schluessel() || AUFGABEN[k].fragt ? `<button class="${klasse}" data-a="aufgabe" data-w="${k}">${innen}</button>` : `<a class="${klasse}" data-a="aufgabe" data-w="${k}" href="${CLAUDE}" target="_blank" rel="noopener">${innen}</a>`);
 function expertenInhalt(r) {
   const auto = schluessel();
   return `<section class="stapel"><h2>Dein FernSeiten-Reiseexperte</h2><p>Das ist Claude. Er kennt alle Angaben zu dieser Reise und hilft dir beim Planen und Schreiben. ${auto ? "Tippe eine Aufgabe an, die Antwort kommt direkt in die App." : "Tippe eine Aufgabe an: Die App kopiert die Frage und öffnet Claude. Dort einfügen, die Antwort kopieren und hierher zurück."}</p></section>
@@ -366,7 +371,7 @@ function angabenInhalt(r) {
     unterwegs: WAHL.unterwegs[r.unterwegs] + (willFahren(r) ? `, höchstens ${r.maxFahrstunden} Std. am Tag` : ""),
     flug: anreiseText(r),
     stil: [l("interessen", r.interessen), WAHL.tempo[r.tempo]].filter(Boolean).join(", "),
-    regeln: [...r.regeln.map(k => WAHL.regeln[k]), ...r.eigeneRegeln].join(", ") || "keine",
+    regeln: regelText(r) || "keine",
   };
   return `<section class="stapel"><h2>Deine Angaben</h2><dl class="zeilen">${FRAGEN.map(([k, t], i) => `<div><dt>${t}</dt><dd>${esc(werte[k])}</dd><button class="link" data-a="frage" data-w="${i}" aria-label="${t} ändern">Ändern</button></div>`).join("")}</dl></section><section class="band"><h2>Etwas durchspielen?</h2><p>Eine Variante übernimmt alle Angaben, und du änderst nur, was anders sein soll.</p><div>${knopf("varianteNeu", "Neue Variante")}</div></section>${checkListe(reiseCheck(r).filter(h => h.ziel !== "route"))}`;
 }
@@ -458,18 +463,19 @@ function fotoSetzen(r, foto) {
 // ---------- Reiseexperte ----------
 // Welche KI antwortet, merkt sich jedes Gerät für sich.
 let gem = null; // { aufgabe, eigene, antwort, fehler, ergebnis, gewaehlt, laeuft, schritt, text, kosten }
-const neueAufgabe = k => ({ aufgabe: k, eigene: "", antwort: "", fehler: "", ergebnis: null, gewaehlt: {}, laeuft: null, schritt: "", text: "", kosten: 0 });
+const neueAufgabe = k => ({ aufgabe: k, eigene: "", antwort: "", fehler: "", ergebnis: null, gewaehlt: {}, laeuft: null, schritt: "", text: "", kosten: 0, station: "", lage: 0, kopiert: false });
+const frageAn = (r, g) => expertenFrage(r, g.aufgabe, g.aufgabe === "planb" ? planBText(r, g) : g.eigene);
 const kostenZeile = () => (gem.kosten ? `<p class="leise klein">Diese Anfrage hat ca. ${dollar(gem.kosten)} gekostet.</p>` : "");
 function expertenBlatt(r) {
   const a = AUFGABEN[gem.aufgabe], auto = schluessel(), fehler = gem.fehler ? `<p class="fehler" role="alert">${esc(gem.fehler)}</p>` : "";
   if (gem.ergebnis) return blattForm(a.titel, ergebnisInhalt(r));
   if (gem.laeuft) return blattForm(a.titel, `<div class="denkt" role="status"><i></i><p id="schritt"><b>${esc(gem.schritt)}</b></p></div><p>Das kann ein paar Minuten dauern. Lass die App so lange offen und das Display an.</p><div>${knopf("abbrechen", "Abbrechen")}</div>`);
   if (gem.text) return blattForm(a.titel, `<p class="leise">${esc(gem.eigene)}</p><div class="antworttext">${esc(gem.text)}</div>${kostenZeile()}<div class="reihe">${knopf("antwortKopieren", "Antwort kopieren")}${knopf("nochmalFragen", "Neue Frage", { klasse: "haupt" })}</div>`);
-  const ansehen = `<details class="mehr"><summary>Frage ansehen</summary><div class="vorschau" id="fragetext">${esc(expertenFrage(r, gem.aufgabe, gem.eigene))}</div></details>`;
-  const frage = gem.aufgabe === "frage" ? `<label class="feld"><span>Was willst du wissen?</span><textarea id="eigeneFrage" placeholder="z. B. Lohnt sich ein Abstecher nach Lüderitz?">${esc(gem.eigene)}</textarea></label>` : "";
+  const ansehen = `<details class="mehr"><summary>Frage ansehen</summary><div class="vorschau" id="fragetext">${esc(frageAn(r, gem))}</div></details>`;
+  const frage = gem.aufgabe === "planb" ? planBForm(r, gem) : gem.aufgabe === "frage" ? `<label class="feld"><span>Was willst du wissen?</span><textarea id="eigeneFrage" placeholder="z. B. Lohnt sich ein Abstecher nach Lüderitz?">${esc(gem.eigene)}</textarea></label>` : "";
   const oeffnen = (text, klasse) => `<a class="knopf ${klasse}" data-a="frageKopieren" href="${CLAUDE}" target="_blank" rel="noopener">${text} ${ZEICHEN.raus}</a>`;
   if (auto) return blattForm(a.titel, `${frage}${fehler}${kostenZeile()}<div>${knopf("losfragen", gem.fehler ? "Noch mal versuchen" : "Claude fragen", { klasse: "haupt" })}</div>${ansehen}`);
-  if (!a.liest) return blattForm(a.titel, `${frage}<div>${oeffnen("Kopieren und Claude öffnen", "haupt")}</div><p class="leise">In Claude ins Textfeld einfügen und absenden.</p>${ansehen}`);
+  if (!a.liest || (a.fragt && !gem.kopiert)) return blattForm(a.titel, `${frage}<div>${oeffnen("Kopieren und Claude öffnen", "haupt")}</div><p class="leise">In Claude ins Textfeld einfügen und absenden.</p>${ansehen}`);
   return blattForm(a.titel, `<ol class="schritte"><li><div><b>In Claude einfügen und absenden</b><p class="leise">Die Frage ist schon kopiert.</p>${oeffnen("Noch mal kopieren und öffnen", "")}</div></li><li><div><b>Antwort kopieren</b><p class="leise">In Claude unter der fertigen Antwort auf das Kopieren-Symbol tippen, dann hierher zurück.</p></div></li><li><div><b>Antwort einsetzen</b>${fehler}${navigator.clipboard && navigator.clipboard.readText ? `<p class="leise">Fragt dein Gerät nach, tippe auf „Einsetzen“.</p><div>${knopf("antwortHolen", "Antwort einsetzen", { klasse: "haupt" })}</div>` : ""}<details class="mehr" ${gem.antwort && gem.fehler ? "open" : ""}><summary>Von Hand einfügen</summary><textarea id="antwort" placeholder="Antwort von Claude" aria-label="Antwort von Claude">${esc(gem.antwort)}</textarea><div style="margin-top:10px">${knopf("antwortLesen", "Übernehmen")}</div></details></div></li></ol>${ansehen}`);
 }
 
@@ -482,7 +488,7 @@ async function zurueckAusClaude() {
   const w = warteLesen();
   if (!w || (gem && gem.ergebnis)) return;
   if (ort.id !== w.id) { gehe(`reise/${w.id}/experte`); lesen(); }
-  if (!gem || gem.aufgabe !== w.aufgabe || !blatt.open) { gem = neueAufgabe(w.aufgabe); blattAuf(() => expertenBlatt(hier())); }
+  if (!gem || gem.aufgabe !== w.aufgabe || !blatt.open) { gem = Object.assign(neueAufgabe(w.aufgabe), { station: w.station || "", lage: w.lage || 0, eigene: w.eigene || "", kopiert: true }); blattAuf(() => expertenBlatt(hier())); }
   try {
     if ((await navigator.permissions.query({ name: "clipboard-read" })).state !== "granted") return;
     const text = await navigator.clipboard.readText();
@@ -501,7 +507,7 @@ async function losfragen() {
   zeigenBlatt();
   let wach = null; try { wach = await navigator.wakeLock.request("screen"); } catch {}
   try {
-    const text = await claudeFragen(expertenFrage(r, auftrag.aufgabe, auftrag.eigene), {
+    const text = await claudeFragen(frageAn(r, auftrag), {
       signal: halt.signal,
       beiSchritt: s => { auftrag.schritt = s; const f = $("#schritt b"); if (f && gem === auftrag) f.textContent = s; },
       beiKosten: k => { auftrag.kosten += k; try { localStorage.setItem(AUSGABEN_LAGER, String(ausgaben() + k)); } catch {} },
@@ -523,6 +529,8 @@ function ergebnisInhalt(r) {
     return `<p><b>${mehr(e.reise.stationen.length, "Station", "Stationen")}, ${naechteText(v)}</b>${v !== r.naechte ? ` <span class="fehler">Deine Reise hat ${naechteText(r.naechte)}.</span>` : ""}</p>${mit ? `<p>Tippe an jedem Ort die Unterkunft an, die dir gefällt. Offene kannst du später in der Station auswählen.</p>` : ""}${e.reise.stationen.map((s, i) => `<section class="routenort"><h3><span class="nr">${i + 1}</span> ${esc(ortText(s))}, ${naechteText(s.naechte)}</h3>${e.warum[i] ? `<p class="leise">${esc(e.warum[i])}</p>` : ""}${s.haeuser.length ? wahl(s, i, s.haeuser) : `<p class="klein leise">Keine sichere Unterkunft gefunden.</p>`}</section>`).join("")}${e.hinweise.length ? `<div class="stapel"><h3>Hinweise</h3><ul style="margin:0;padding-left:20px">${e.hinweise.map(h => `<li>${esc(h)}</li>`).join("")}</ul></div>` : ""}${warnung}${mit ? `<p><b>${zahlGewaehlt} von ${mit}</b> Unterkünften ausgewählt</p>` : ""}<div class="reihe">${r.stationen.length ? knopf("routeVariante", "Als neue Variante", { klasse: "haupt" }) + knopf("routeNehmen", "Meine Route ersetzen") : knopf("routeNehmen", "Route übernehmen", { klasse: "haupt breit" })}</div>`;
   }
   if (gem.aufgabe === "unterkunft") return `<p>Tippe an, was dir gefällt. Offene kannst du später in der Station auswählen.</p>${r.stationen.map((s, i) => (e[i] && e[i].length ? `<section class="routenort"><h3><span class="nr">${i + 1}</span> ${esc(ortText(s))}</h3>${wahl(s, i, e[i])}</section>` : "")).join("")}${warnung}${knopf("haeuserNehmen", "Vorschläge übernehmen", { klasse: "haupt breit" })}`;
+  if (gem.aufgabe === "tacheles") return `<ol class="schritte">${e.map(p => `<li><div><b>${esc(p.titel)}</b><p>${esc(p.text)}</p></div></li>`).join("")}</ol>${kostenZeile()}${knopf("tachelesNehmen", "Bei der Route speichern", { klasse: "haupt breit" })}`;
+  if (gem.aufgabe === "planb") return `<p>Tippe an, was du behalten willst. Es steht dann unter „Unterwegs“ beim Ort.</p><div class="stapel">${e.map((p, k) => `<button class="kachel option" data-a="planBWahl" data-w="${k}" aria-pressed="${!!gem.gewaehlt[k]}"><b>${esc(p.titel)}</b><span>${esc(p.text)}</span></button>`).join("")}</div>${kostenZeile()}${knopf("planBNehmen", "Auswahl behalten", { klasse: "haupt breit" })}`;
   if (gem.aufgabe === "packen") return `${e.klima ? `<div class="stapel"><h3>Wetter zur Reisezeit</h3><p>${esc(e.klima)}</p></div>` : ""}<div class="stapel"><h3>Kommt auf die Liste</h3><ul class="impf">${e.dazu.map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>${warnung}${knopf("packenNehmen", "Auf die Packliste setzen", { klasse: "haupt breit" })}`;
   return `<p><b>${e.vorwort ? "Vorwort und " : ""}${mehr(e.texte.length, "Artikel", "Artikel")}</b> für dein Heft${r.stationen.some(s => s.heftText) ? ". Vorhandene Artikel dieser Stationen werden ersetzt." : "."}</p>${e.vorwort ? `<div class="vorschau">${esc(e.vorwort)}</div>` : ""}${e.texte.map(t => `<details class="mehr"><summary>${esc(ortText(r.stationen[t.i]))}</summary><div class="vorschau">${esc(t.text)}${t.tipps.length ? "\n\nTipps:\n" + esc(t.tipps.join("\n")) : ""}</div></details>`).join("")}${warnung}${knopf("texteNehmen", "Ins Magazin übernehmen", { klasse: "haupt breit" })}`;
 }
@@ -530,7 +538,7 @@ function antwortDeuten(auftrag, r, text) {
   auftrag.antwort = text; auftrag.fehler = "";
   try {
     if (istFrage(text)) throw new Error("In der Zwischenablage liegt noch deine Frage. Tippe in Claude unter der Antwort auf das Kopieren-Symbol.");
-    auftrag.ergebnis = { route: routeAusAntwort, unterkunft: unterkuenfteAusAntwort, texte: texteAusAntwort, packen: packenAusAntwort }[auftrag.aufgabe](r, antwortLesen(text));
+    auftrag.ergebnis = { route: routeAusAntwort, unterkunft: unterkuenfteAusAntwort, texte: texteAusAntwort, packen: packenAusAntwort, tacheles: tachelesAusAntwort, planb: planBAusAntwort }[auftrag.aufgabe](r, antwortLesen(text));
     auftrag.gewaehlt = {};
   } catch (f) { auftrag.fehler = f.message; }
 }
@@ -589,13 +597,16 @@ async function dateiGeben(blob, name) {
 const dateiName = t => t.replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Reise";
 const freieVariante = g => { const da = new Set(reisen.filter(x => x.gruppe === g).map(x => x.variante)); let n = 0; while (da.has(n)) n++; return Math.min(n, 25); };
 
+// Eine Variante ist wieder ein Entwurf: Buchungen und Ausgaben gehören zur ursprünglichen Reise.
+const varianteSaeubern = n => Object.assign(n, { status: "", buchungen: {}, ausgaben: [], tacheles: null });
+
 // ---------- Was die Knöpfe tun ----------
 const hier = () => reiseMit(ort.id);
 const fertigAendern = (r, neu = true) => { sichern(r); if (neu) zeigen(); };
 const aktionen = {
   nichts() {}, blattZu, heim: () => gehe(""), ueberblick: () => gehe(`reise/${ort.id}/angaben`),
   neu() { const r = neueReise(); reisen.push(r); sichern(r); laenderWort = kontinent = ""; gehe(`reise/${r.id}/frage/0`); },
-  oeffnen(id) { const r = reiseMit(id); gehe(r.fertig ? `reise/${id}/${ort.art === "reise" ? ort.reiter : "route"}` : `reise/${id}/frage/${r.schritt}`); },
+  oeffnen(id) { const r = reiseMit(id); gehe(r.fertig ? `reise/${id}/${ort.art === "reise" ? ort.reiter : statusVon(r) === "gebucht" && laeuftGerade(r) ? "unterwegs" : "route"}` : `reise/${id}/frage/${r.schritt}`); },
   reiter(k) { gehe(`reise/${ort.id}/${k}`, true); },
   frage(n) { laenderWort = kontinent = ""; gehe(`reise/${ort.id}/frage/${n}`); },
   hinweis(z) { const n = FRAGEN.findIndex(f => f[0] === z); n >= 0 ? aktionen.frage(n) : aktionen.reiter(z); },
@@ -647,7 +658,7 @@ const aktionen = {
   standardNehmen() { const r = hier(), std = standardReisende(); if (std) r.reisende = std; fertigAendern(r); },
   standardWeg() { standardReisendeMerken(null); zeigen(); melden("Standard gelöscht."); },
   personWeg(i) { const r = hier(); r.reisende.splice(+i, 1); fertigAendern(r); },
-  regelDazu() { const r = hier(), f = $("#eigeneRegel"), t = f.value.trim(); if (!t) return f.focus(); r.eigeneRegeln.push(t.slice(0, 160)); f.value = ""; fertigAendern(r); },
+  regelDazu() { const r = hier(), f = $("#eigeneRegel"), t = f.value.trim().slice(0, 160); if (!t) return f.focus(); if (!r.eigeneRegeln.includes(t)) r.eigeneRegeln.push(t); f.value = ""; fertigAendern(r); },
   regelWeg(i) { const r = hier(); r.eigeneRegeln.splice(+i, 1); fertigAendern(r); },
   dauerAnpassen() { const r = hier(); r.naechte = Math.min(180, verplant(r)); fertigAendern(r); },
 
@@ -669,12 +680,13 @@ const aktionen = {
   stationsfoto() { const r = hier(), s = r.stationen[stationNr], b = fotoBegriffe(r, s); fotoZiel = { station: s.id, treffer: [], wort: b[0] || "", stand: "" }; fotosZeigen(r, b); },
   fotoNehmen(i) { fotoSetzen(hier(), fotoZiel.treffer[+i]); },
 
-  aufgabe(k) {
-    const r = hier();
+  aufgabe(w) {
+    const r = hier(), [k, i] = w.split("|");
     if (gem && gem.laeuft) { if (gem.aufgabe === k) { blattAuf(() => expertenBlatt(hier())); return; } gem.laeuft.abort(); }
     gem = neueAufgabe(k);
+    if (k === "planb") { const p = heutePlatz(r); gem.station = r.stationen[i !== undefined ? +i : p.art === "da" ? p.i : 0].id; }
     blattAuf(() => expertenBlatt(hier()));
-    if (k === "frage") return;
+    if (AUFGABEN[k].fragt) return;
     if (schluessel()) { losfragen(); return; }
     return aktionen.frageKopieren();
   },
@@ -683,8 +695,8 @@ const aktionen = {
   nochmalFragen() { gem = neueAufgabe("frage"); setzen(blatt, expertenBlatt(hier())); },
   antwortKopieren() { kopieren(gem.text).then(ok => melden(ok ? "Antwort kopiert." : "Kopieren ging nicht.")); },
   frageKopieren() {
-    if (AUFGABEN[gem.aufgabe].liest) warteSetzen({ id: ort.id, aufgabe: gem.aufgabe, zeit: Date.now() });
-    kopieren(expertenFrage(hier(), gem.aufgabe, gem.eigene)).then(ok => melden(ok ? "Frage kopiert. In Claude einfügen." : "Kopieren ging nicht. Öffne „Frage ansehen“ und kopiere den Text von Hand."));
+    if (AUFGABEN[gem.aufgabe].liest) { warteSetzen({ id: ort.id, aufgabe: gem.aufgabe, zeit: Date.now(), station: gem.station, lage: gem.lage, eigene: gem.eigene }); if (!gem.kopiert) { const g = gem; setTimeout(() => { g.kopiert = true; if (gem === g && blatt.open) setzen(blatt, expertenBlatt(hier())); }, 600); } }
+    kopieren(frageAn(hier(), gem)).then(ok => melden(ok ? "Frage kopiert. In Claude einfügen." : "Kopieren ging nicht. Öffne „Frage ansehen“ und kopiere den Text von Hand."));
     return true;
   },
   schluesselMerken() {
@@ -696,8 +708,13 @@ const aktionen = {
   schluesselWeg() { sicherFragen("Schlüssel löschen?", "Danach läuft der Reiseexperte wieder über Kopieren und Einsetzen. In der Claude Console bleibt der Schlüssel gültig, bis du ihn dort löschst.", "Löschen", () => { try { localStorage.removeItem(SCHLUESSEL_LAGER); } catch {} zeigen(); }); },
   async antwortHolen() { let t = ""; try { t = await navigator.clipboard.readText(); } catch {} if (t.trim()) antwortPruefen(hier(), t); else melden("Es kam nichts an. Füge die Antwort von Hand ins Feld ein."); },
   antwortLesen() { antwortPruefen(hier(), $("#antwort").value); },
-  routeNehmen() { const r = hier(), n = gem.ergebnis.reise; haeuserEintragen(n.stationen); r.stationen = n.stationen; r.laender = n.laender; blattZu(); sichern(r); gehe(`reise/${r.id}/route`); },
-  routeVariante() { const r = hier(), n = klon(gem.ergebnis.reise); haeuserEintragen(n.stationen); n.id = neueId(); n.variante = freieVariante(r.gruppe); reisen.push(n); blattZu(); sichern(n); gehe(`reise/${n.id}/route`); },
+  routeNehmen(ja) {
+    const r = hier(), n = gem.ergebnis.reise, da = buchListe(r).filter(x => x.ok && /^(bett|weg):/.test(x.id)).length;
+    if (da && ja !== true) { sicherFragen("Gebuchte Route ersetzen?", `${da === 1 ? "Eine abgehakte Buchung gehört zu deiner jetzigen Route und verschwindet" : `${da} abgehakte Buchungen gehören zu deiner jetzigen Route und verschwinden`} samt Buchungsnummer aus der Liste. Storniert wird dadurch nichts.`, "Ersetzen", () => aktionen.routeNehmen(true)); return; }
+    for (const s of r.stationen) for (const k of ["bett:", "weg:"]) delete r.buchungen[k + s.id];
+    haeuserEintragen(n.stationen); r.stationen = n.stationen; r.laender = n.laender; blattZu(); sichern(r); gehe(`reise/${r.id}/route`);
+  },
+  routeVariante() { const r = hier(), n = klon(gem.ergebnis.reise); haeuserEintragen(n.stationen); varianteSaeubern(n); n.id = neueId(); n.variante = freieVariante(r.gruppe); reisen.push(n); blattZu(); sichern(n); gehe(`reise/${n.id}/route`); },
   hausWahl(w) { const [i, k] = w.split("|").map(Number), oben = blatt.scrollTop; if (gem.gewaehlt[i] === k) delete gem.gewaehlt[i]; else gem.gewaehlt[i] = k; setzen(blatt, expertenBlatt(hier())); blatt.scrollTop = oben; },
   haeuserNehmen() { const r = hier(); r.stationen.forEach((s, i) => { if (gem.ergebnis[i] && gem.ergebnis[i].length) s.haeuser = gem.ergebnis[i]; }); haeuserEintragen(r.stationen); blattZu(); sichern(r); gehe(`reise/${r.id}/route`); },
   stationHaus(k) { const r = hier(), s = r.stationen[stationNr], n = s.haeuser[+k].name; s.unterkunft = s.unterkunft === n ? "" : n; fertigAendern(r); },
@@ -717,7 +734,7 @@ const aktionen = {
 
   menue() { blattAuf(() => blattForm("Reise verwalten", `<div class="stapel">${textfeld(hier(), "name", "Name der Reise", reiseTitel(hier()))}${knopf("varianteNeu", "Neue Variante")}${knopf("frage", "Fragen noch mal durchgehen", { w: "0" })}${reisen.filter(x => x.gruppe === hier().gruppe).length > 1 ? knopf("varianteWeg", `Variante ${buchstabe(hier())} löschen`) : ""}${knopf("reiseWeg", "Ganze Reise löschen")}</div>`)); },
   vergleichen() { blattAuf(() => vergleichBlatt(hier())); },
-  varianteNeu() { const r = hier(), n = klon(r); n.id = neueId(); n.variante = freieVariante(r.gruppe); n.stationen.forEach(s => { s.id = neueId(); }); reisen.push(n); sichern(n); if (blatt.open) blattZu(); gehe(`reise/${n.id}/${ort.reiter || "angaben"}`); melden(`Variante ${buchstabe(n)} angelegt.`); },
+  varianteNeu() { const r = hier(), n = varianteSaeubern(klon(r)); n.id = neueId(); n.variante = freieVariante(r.gruppe); n.stationen.forEach(s => { s.id = neueId(); }); reisen.push(n); sichern(n); if (blatt.open) blattZu(); gehe(`reise/${n.id}/${ort.reiter || "angaben"}`); melden(`Variante ${buchstabe(n)} angelegt.`); },
   varianteWeg() { const r = hier(); sicherFragen(`Variante ${buchstabe(r)} löschen?`, "Das lässt sich nicht rückgängig machen.", "Löschen", () => { reisen = reisen.filter(x => x.id !== r.id); sichern(); gehe(`reise/${reisen.find(x => x.gruppe === r.gruppe).id}/route`, true); }); },
   reiseWeg() { const r = hier(); sicherFragen("Ganze Reise löschen?", "Alle Varianten verschwinden. Das lässt sich nicht rückgängig machen.", "Löschen", () => { reisen = reisen.filter(x => x.gruppe !== r.gruppe); sichern(); gehe("", true); }); },
 
@@ -726,7 +743,7 @@ const aktionen = {
     const text = `${reiseTitel(r)} aus FernSeiten. So öffnest du die Reise: diese ganze Nachricht kopieren, in der App auf der Startseite „Reise einfügen“ antippen.\n\n${await verpacken(r)}`;
     aktionen.sendenLos = async () => { if (navigator.share) { try { await navigator.share({ text }); return; } catch (f) { if (f.name === "AbortError") return; } } melden(await kopieren(text) ? "Kopiert. Jetzt in eine Nachricht einfügen." : "Kopieren ging nicht."); };
     aktionen.sendenKopie = async () => melden(await kopieren(text) ? "Kopiert. Jetzt in eine Nachricht einfügen." : "Kopieren ging nicht.");
-    blattAuf(() => blattForm("Reise senden", `<p>Die Reise geht als Nachricht raus, zum Beispiel per WhatsApp. Darin stecken alle Angaben, auch Alter und Budget.</p>${eigene ? `<p class="leise">Eigene Fotos passen nicht in die Nachricht und bleiben auf diesem Gerät.</p>` : ""}<div class="reihe">${navigator.share ? knopf("sendenLos", "Nachricht senden", { klasse: "haupt" }) : ""}${knopf("sendenKopie", "Nachricht kopieren", { klasse: navigator.share ? "" : "haupt" })}</div>`));
+    blattAuf(() => blattForm("Reise senden", `<p>Die Reise geht als Nachricht raus, zum Beispiel per WhatsApp. Darin stecken alle Angaben, auch Alter, Budget, Buchungsnummern und Ausgaben.</p>${eigene ? `<p class="leise">Eigene Fotos passen nicht in die Nachricht und bleiben auf diesem Gerät.</p>` : ""}<div class="reihe">${navigator.share ? knopf("sendenLos", "Nachricht senden", { klasse: "haupt" }) : ""}${knopf("sendenKopie", "Nachricht kopieren", { klasse: navigator.share ? "" : "haupt" })}</div>`));
   },
   einfuegen() { ein = { text: "", fehler: "" }; blattAuf(einfuegenBlatt); },
   async reiseHolen() { let t = ""; try { t = await navigator.clipboard.readText(); } catch {} if (t.trim()) reiseAnnehmen(t); else melden("Es kam nichts an. Füge die Nachricht von Hand ins Feld ein."); },
@@ -734,10 +751,11 @@ const aktionen = {
   einbauNeu() { if (reisen.some(x => x.gruppe === einbau.gruppe && x.variante === einbau.variante)) einbau.variante = freieVariante(einbau.gruppe); einbauFertig(einbau); },
   einbauErsetzen() { reisen = reisen.filter(x => x.id !== einbau.id); einbauFertig(einbau); },
   einbauVariante() { einbau.id = neueId(); einbau.variante = freieVariante(einbau.gruppe); einbauFertig(einbau); },
-  sicherung() { dateiGeben(new Blob([JSON.stringify({ app: "FernSeiten", version: VERSION, reisen }, null, 1)], { type: "application/json" }), `FernSeiten Sicherung ${heute()}.json`); },
+  sicherung() { dateiGeben(new Blob([JSON.stringify({ app: "FernSeiten", version: VERSION, reisen, regeln: standardRegeln() }, null, 1)], { type: "application/json" }), `FernSeiten Sicherung ${heute()}.json`); },
   sicherungLesen() { $("#sicherungsdatei").click(); },
   async installieren() { if (installFrage) { installFrage.prompt(); await installFrage.userChoice; installFrage = null; zeigen(); } },
 };
+Object.assign(aktionen, begleiterAktionen);
 function einbauFertig(r) { reisen.push(r); sichern(); blattZu(); gehe(r.fertig ? `reise/${r.id}/route` : `reise/${r.id}/frage/${r.schritt}`); melden("Reise übernommen."); }
 
 document.addEventListener("click", e => {
@@ -750,7 +768,8 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => {
   const el = e.target, r = hier();
   if (el.id === "laendersuche") { laenderWort = el.value; $("#laenderliste").innerHTML = laenderListe(r); return; }
-  if (el.id === "eigeneFrage") { gem.eigene = el.value; $("#fragetext").textContent = expertenFrage(r, "frage", gem.eigene); return; }
+  if (el.id === "eigeneFrage") { gem.eigene = el.value; $("#fragetext").textContent = frageAn(r, gem); return; }
+  if (begleiterEingabe(el, r)) return;
   if (el.id === "antwort") { gem.antwort = el.value; return; }
   if (!r || !el.dataset.feld) return;
   let w = el.value;
@@ -762,12 +781,14 @@ document.addEventListener("change", async e => {
   const el = e.target, r = hier(), d = el.dataset;
   if (el.id === "sicherungsdatei" && el.files[0]) {
     try {
-      const l = JSON.parse(await el.files[0].text()).reisen.map(reiseLesen).filter(Boolean); let n = 0;
+      const datei = JSON.parse(await el.files[0].text()), l = datei.reisen.map(reiseLesen).filter(Boolean); let n = 0;
       for (const x of l) { const da = reiseMit(x.id); if (da && da.geaendert >= x.geaendert) continue; reisen = reisen.filter(y => y.id !== x.id); reisen.push(x); n++; }
+      if (datei.regeln && !regelListe(standardRegeln()).length) try { standardRegelnMerken({ regelStufen: {}, ...datei.regeln }); } catch {}
       sichern(); zeigen(); melden(n ? `${mehr(n, "Reise", "Reisen")} eingelesen.` : "Alles schon auf dem neuesten Stand.");
     } catch { melden("Das ist keine Sicherung von FernSeiten."); }
     return;
   }
+  if (begleiterWahl(el, r)) return;
   if (!r) return;
   if (el.id === "eigenesFoto" && el.files[0]) { try { fotoSetzen(r, await eigenesSichern(el.files[0])); } catch { melden("Das Foto konnte nicht übernommen werden."); } return; }
   if (d.pack) r.packFertig = el.checked ? [...r.packFertig, d.pack] : r.packFertig.filter(x => x !== d.pack);
@@ -788,9 +809,11 @@ document.addEventListener("change", async e => {
   setTimeout(zeigenWennFrei, 180);
 });
 document.addEventListener("submit", e => { e.preventDefault(); if (e.target.dataset.form === "fotosuche") { const w = $("#fotowort").value.trim(); if (w) { fotoZiel.wort = w; fotosZeigen(hier(), [w]); } } });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "eigeneRegel") aktionen.regelDazu(); else if (e.key === "Enter" && e.target.id === "eigenerAbflug") aktionen.abflugEigen(); else if (e.key === "Enter" && e.target.id === "packNeu") aktionen.packDazu(); else if (e.key === "Enter" && e.target.id === "startText") aktionen.startSuchen(); else if (e.key === "Enter" && e.target.matches("input[data-feld]")) e.target.blur(); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "eigeneRegel") aktionen.regelDazu(); else if (e.key === "Enter" && e.target.id === "eigenerAbflug") aktionen.abflugEigen(); else if (e.key === "Enter" && e.target.id === "packNeu") aktionen.packDazu(); else if (e.key === "Enter" && e.target.id === "buchNeu") aktionen.buchDazu(); else if (e.key === "Enter" && e.target.id === "stdRegelNeu") aktionen.stdRegelDazu(); else if (e.key === "Enter" && (e.target.id === "kBetrag" || e.target.id === "kText")) aktionen.ausgabeDazu(); else if (e.key === "Enter" && e.target.id === "kKurs") e.target.blur(); else if (e.key === "Enter" && e.target.id === "startText") aktionen.startSuchen(); else if (e.key === "Enter" && e.target.matches("input[data-feld]")) e.target.blur(); });
 document.addEventListener("toggle", e => { if (e.target.dataset && e.target.dataset.posten) { if (e.target.open) { postenAuf = e.target.dataset.posten; for (const d of app.querySelectorAll("details.posten[open]")) if (d !== e.target) d.open = false; } else if (postenAuf === e.target.dataset.posten) postenAuf = ""; } }, true);
 addEventListener("hashchange", lesen);
+document.addEventListener("scroll", e => { if (e.target.classList && e.target.classList.contains("reiter")) reiterRand(e.target); }, { capture: true, passive: true });
+addEventListener("resize", () => { const n = $(".reiter"); if (n) reiterRand(n); });
 addEventListener("online", zeigenWennFrei);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") zurueckAusClaude(); });
 

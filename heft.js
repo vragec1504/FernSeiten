@@ -135,7 +135,7 @@ function heftSeiten(r) {
       ["Unterkunft", `${r.unterkuenfte.map(k => WAHL.unterkunft[k]).join(", ")}${r.unterkuenfte.length ? "; " : ""}${WAHL.standard[r.standard]}, Verpflegung: ${WAHL.verpflegung[r.verpflegung]}${r.maxProNacht ? `, höchstens ${geld(r.maxProNacht, r.waehrung)} pro Zimmer und Nacht` : ""}`],
       ["Vor Ort", `${WAHL.unterwegs[r.unterwegs]}${jemandFaehrt(r) ? `${r.automatik ? " mit Automatik" : ""}, höchstens ${r.maxFahrstunden} Std. am Tag${seite}` : ""}`],
       r.heftBudget && budgetGesamt(r) && ["Budget", `${geld(budgetGesamt(r), r.waehrung)} für alle, Anreise ${r.budgetMitFlug ? "enthalten" : "kommt extra"}`],
-      r.regeln.length + r.eigeneRegeln.length && ["Reiseregeln", [...r.regeln.map(k => WAHL.regeln[k]), ...r.eigeneRegeln].join("; ").slice(0, 420)],
+      r.regeln.length + r.eigeneRegeln.length && ["Reiseregeln", regelText(r).slice(0, 420)],
     ].filter(x => x && x[1]);
     const tabelle = (teil, von) => `<table><tr><th></th><th>Ort</th><th>Anreise</th><th>Nächte</th><th>Unterkunft</th><th>Weiter</th></tr>${teil.map((s, k) => `<tr><td>${von + k + 1}</td><td>${esc(ortText(s))}</td><td>${r.hatDatum ? datum(anreise(r, von + k)) : tageText(r, von + k).split(" bis")[0]}</td><td>${s.naechte}</td><td>${esc((s.unterkunft || "offen").slice(0, 46))}</td><td>${esc(etappenText(r, von + k).split(",")[0])}</td></tr>`).join("")}</table>`;
     const linien = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:28px;position:absolute;left:58px;right:58px;bottom:80px;font-size:13px" class="grau">${["Reisebüro", "Ansprechpartner", "Angebot bis"].map(t => `<div style="border-top:1px solid #08292a;padding-top:5px">${t}</div>`).join("")}</div>`;

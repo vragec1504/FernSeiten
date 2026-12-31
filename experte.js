@@ -7,7 +7,9 @@ const AUFGABEN = {
   unterkunft: { titel: "Unterkünfte finden", text: "Zu jeder Station deiner Route zwei Häuser, die zu Stil und Budget passen.", liest: true, brauchtRoute: true },
   texte: { titel: "Magazintexte schreiben", text: "Ein Vorwort und zu jeder Station ein Artikel mit Tipps.", liest: true, brauchtRoute: true },
   packen: { titel: "Packliste ergänzen", text: "Der Experte schaut auf Klima und Jahreszeit und nennt, was auf deiner Liste noch fehlt.", liest: true },
-  frage: { titel: "Eigene Frage stellen", text: "Der Experte bekommt deine Reise mitgeliefert und kennt damit den Zusammenhang.", liest: false },
+  tacheles: { titel: "Tacheles", text: "Vier bis sechs ehrliche Punkte: Risiken, Saison und was an deiner Reise nicht passt.", liest: true },
+  planb: { titel: "Plan B", text: "Regen, Ausfall oder Verspätung? Drei Alternativen für einen Ort deiner Route.", liest: true, brauchtRoute: true, fragt: true },
+  frage: { titel: "Eigene Frage stellen", text: "Der Experte bekommt deine Reise mitgeliefert und kennt damit den Zusammenhang.", liest: false, fragt: true },
 };
 
 function reiseBeschreibung(r) {
@@ -25,7 +27,9 @@ function reiseBeschreibung(r) {
     `Anreise: ${anreiseText(r)}`,
     `Tempo: ${WAHL.tempo[r.tempo]}`,
     r.interessen.length && `Interessen: ${liste("interessen", r.interessen)}`,
-    r.regeln.length + r.eigeneRegeln.length && `Feste Regeln: ${[...r.regeln.map(k => WAHL.regeln[k]), ...r.eigeneRegeln].join("; ")}`,
+    regelnMit(r, "ko").length && `K.-o.-Regeln, dürfen nie gebrochen werden: ${regelnMit(r, "ko").join("; ")}`,
+    regelnMit(r, "std").length && `Feste Regeln, Ausnahme nur mit gutem Grund und klarer Ansage: ${regelnMit(r, "std").join("; ")}`,
+    regelnMit(r, "wunsch").length && `Wünsche, schön, aber kein Muss: ${regelnMit(r, "wunsch").join("; ")}`,
   ];
   if (r.stationen.length) z.push("Bisherige Route:", ...r.stationen.map((s, i) => `${i + 1}. ${ortText(s)}${landVon(r, s) ? `, ${landName(landVon(r, s))}` : ""}: ${naechteText(s.naechte)}${s.unterkunft ? `, Unterkunft ${s.unterkunft}` : ""}`));
   return z.filter(Boolean).join("\n");
@@ -65,6 +69,16 @@ ${NUR_JSON}
 
 ${NUR_JSON}
 {"klima":"...","dazu":["...","..."]}`;
+  if (aufgabe === "tacheles") return kopf + `Die App schätzt die Kosten auf ca. ${geld(kosten(r).gesamt, r.waehrung)} für alle zusammen.
+
+Aufgabe: Sag uns ohne Beschönigung, wo diese Reise hakt. Nenne vier bis sechs Punkte, den wichtigsten zuerst: Risiken, Saison und Wetter, Tempo und Fahrzeiten, Budget, Schließungen oder Baustellen, Widersprüche in unseren Angaben. Sag bei jedem Punkt, was wir konkret ändern können. Prüfe Aktuelles mit der Websuche. Passt etwas richtig gut, darf das der letzte Punkt sein. Erfinde keine Probleme.
+
+${NUR_JSON}
+{"punkte":[{"titel":"kurze Überschrift","text":"ein bis drei Sätze"}]}`;
+  if (aufgabe === "planb") return kopf + `Wir brauchen einen Plan B.\n${eigene}\n\nAufgabe: Nenne genau drei machbare Alternativen, die ruhigste zuerst, mit Zeitbedarf. Halte unsere Regeln ein und prüfe mit der Websuche, dass es die Orte gibt und dass sie geöffnet haben. Hängt an der Änderung etwas, zum Beispiel eine Buchung oder die nächste Etappe, sag es dazu. Geht es jemandem nicht gut, nenne zuerst ärztliche Hilfe vor Ort und den örtlichen Notruf und empfiehl keine Medikamente.
+
+${NUR_JSON}
+{"optionen":[{"titel":"kurzer Titel","text":"zwei bis drei Sätze mit Zeitbedarf"}]}`;
   return kopf + `Unsere Frage: ${eigene.trim() || "..."}\n\nAntworte auf Deutsch, kurz und konkret. Sag dazu, was wir vor dem Buchen noch prüfen sollten.`;
 }
 
@@ -138,6 +152,10 @@ function packenAusAntwort(r, j) {
   if (!dazu.length) throw new Error("In der Antwort steht nichts Neues für die Packliste.");
   return { klima: satz(j.klima, 800), dazu };
 }
+
+const paareAus = (l, max) => (Array.isArray(l) ? l : []).filter(x => x && typeof x === "object").map(x => ({ titel: satz(x.titel, 120), text: satz(x.text, 600) })).filter(x => x.titel).slice(0, max);
+function tachelesAusAntwort(r, j) { const l = paareAus(j.punkte, 8); if (!l.length) throw new Error("In der Antwort stehen keine Punkte."); return l; }
+function planBAusAntwort(r, j) { const l = paareAus(j.optionen, 4); if (!l.length) throw new Error("In der Antwort steht keine Alternative."); return l; }
 
 function texteAusAntwort(r, j) {
   const texte = (Array.isArray(j.texte) ? j.texte : []).map(x => ({ i: Math.round(+x.station) - 1, text: satz(x.text, 6000), tipps: (Array.isArray(x.tipps) ? x.tipps : []).map(t => satz(t, 200)).filter(Boolean).slice(0, 5) })).filter(x => x.text && r.stationen[x.i]);
