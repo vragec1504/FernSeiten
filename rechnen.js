@@ -146,7 +146,7 @@ const LEERE_REISE = {
   packFertig: [], packWeg: [], packEigene: [],
 };
 const LEERE_STATION = {
-  ort: "", ortId: "", land: "", naechte: 2, unterkunft: "", notiz: "", kosten: null, bezahlt: false,
+  ort: "", ortId: "", land: "", naechte: 2, unterkunft: "", haeuser: [], notiz: "", kosten: null, bezahlt: false,
   foto: null, heftText: "", tipps: [], weiter: "offen", halbeStunden: 0, geschaetzt: false, breite: null, laenge: null,
 };
 const klon = x => JSON.parse(JSON.stringify(x));
@@ -249,6 +249,7 @@ function reiseLesen(roh) {
     s.breite = Number.isFinite(s.breite) && Math.abs(s.breite) <= 90 ? s.breite : null;
     s.laenge = Number.isFinite(s.laenge) && Math.abs(s.laenge) <= 180 ? s.laenge : null;
     s.foto = fotoLesen(s.foto);
+    s.haeuser = s.haeuser.filter(h => h && text(h.name)).slice(0, 2).map(h => ({ name: h.name.slice(0, 100), warum: text(h.warum).slice(0, 240), preis: betrag(h.preis) || null }));
     return s;
   });
   anreiseAufraeumen(r);
