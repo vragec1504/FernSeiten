@@ -21,7 +21,7 @@ function reiseBeschreibung(r) {
     `Reiseziel: ${r.laender.map(landName).join(", ") || "noch offen"}${r.region ? ` (${r.region})` : ""}`,
     r.laender.some(c => vollWarnung(c) || teilWarnung(c)) && `Auswärtiges Amt, ${warnStand()}: ${r.laender.filter(c => vollWarnung(c) || teilWarnung(c)).map(c => `${vollWarnung(c) ? "Reisewarnung" : "Teilreisewarnung"} für ${landName(c)}`).join(", ")}`,
     `Dauer: ${naechteText(r.naechte)} vor Ort, mit An- und Abreise ${mehr(reisetage(r), "Reisetag", "Reisetage")}`,
-    `Termin: ${r.hatDatum ? `erste Nacht vor Ort am ${datum(r.ankunft, true)}, letzter Tag vor Ort ${datum(abreiseVorOrt(r), true)}${r.flexTage ? `, plus/minus ${r.flexTage} Tage` : ""}` : "noch offen"}`,
+    `Termin: ${r.hatDatum ? `erste Nacht vor Ort am ${datum(r.ankunft, true)}, letzter Tag vor Ort ${datum(abreiseVorOrt(r), true)}${r.flexTage ? `, plus/minus ${r.flexTage} Tage` : ""}` : `noch offen. ${offenerTermin(r)}. Plane mit dieser Zeit und sag es, wenn für unsere Orte eine andere besser passt`}`,
     `Reisende: ${mehr(personen(r), "Person", "Personen")}${alter.length ? `, Alter ${alter.join(", ")}` : ""}`,
     budgetGesamt(r) && `Budget: ${geld(budgetGesamt(r), r.waehrung)} für alle zusammen, Anreise ${r.budgetMitFlug ? "enthalten" : "kommt extra"}`,
     `Übernachten: ${r.unterkuenfte.length ? liste("unterkunft", r.unterkuenfte) + ", " : ""}Standard ${WAHL.standard[r.standard]}, Verpflegung ${WAHL.verpflegung[r.verpflegung]}${r.maxProNacht ? `, höchstens ${geld(r.maxProNacht, r.waehrung)} pro Zimmer und Nacht` : ""}`,

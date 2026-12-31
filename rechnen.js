@@ -135,7 +135,7 @@ const monat = tag => new Intl.DateTimeFormat("de-DE", { month: "long", year: "nu
 const LEERE_REISE = {
   name: "", variante: 0, schritt: 0, fertig: false, abreiseort: STANDARD_ABREISE, laender: [], region: "",
   anreiseMit: "flug", startort: "", start: null, strecke: null, anreiseKm: null, anreiseMaut: null, verbrauch: 7, bahnKlasse: "zweite",
-  hatDatum: false, ankunft: "", flexTage: 0, naechte: 14, mitAnreise: true, hinNaechte: 1, rueckNaechte: 1,
+  hatDatum: false, datumGesetzt: false, wunschmonat: null, ankunft: "", flexTage: 0, naechte: 14, mitAnreise: true, hinNaechte: 1, rueckNaechte: 1,
   reisende: [{ alter: null }, { alter: null }],
   budget: null, budgetArt: "gesamt", budgetMitFlug: true, waehrung: "EUR",
   unterkuenfte: [], standard: "gehoben", verpflegung: "egal", maxProNacht: null,
@@ -196,6 +196,8 @@ function reiseLesen(roh) {
   r.hinNaechte = ganz(r.hinNaechte, 0, 2, 1);
   r.rueckNaechte = ganz(r.rueckNaechte, 0, 2, 1);
   r.flexTage = ganz(r.flexTage, 0, 14, 0);
+  r.wunschmonat = Number.isInteger(r.wunschmonat) && r.wunschmonat >= 1 && r.wunschmonat <= 12 ? r.wunschmonat : null;
+  if (r.hatDatum) r.datumGesetzt = true;
   r.maxFahrstunden = ganz(r.maxFahrstunden, 1, 12, 4);
   r.budget = betrag(r.budget);
   r.maxProNacht = betrag(r.maxProNacht);
@@ -272,7 +274,7 @@ const jemandFaehrt = r => (r.stationen.length ? r.stationen.some(s => faehrtSelb
 const fahrLaender = r => (r.stationen.length ? [...new Set(r.stationen.filter(s => faehrtSelbst(r, s)).map(s => landVon(r, s)).filter(Boolean))] : willFahren(r) ? r.laender : []);
 const reiseTitel = r => r.name.trim() || r.laender.map(landName).join(" und ") || "Neue Reise";
 const dauerText = r => (r.mitAnreise ? mehr(reisetage(r), "Reisetag", "Reisetage") : naechteText(r.naechte));
-const zeitraumText = r => (!r.hatDatum ? "Termin offen" : r.mitAnreise ? `${datum(abfahrt(r))} bis ${datum(heimkehr(r), true)}` : `${datum(r.ankunft)} bis ${datum(abreiseVorOrt(r), true)}`);
+const zeitraumText = (r, kurz) => (!r.hatDatum ? offenerTermin(r, kurz) : r.mitAnreise ? `${datum(abfahrt(r))} bis ${datum(heimkehr(r), true)}` : `${datum(r.ankunft)} bis ${datum(abreiseVorOrt(r), true)}`);
 const stundenText = halbe => `${zahl(halbe / 2)} Std.`;
 const ortText = s => s.ort.trim() || "Ort noch offen";
 
@@ -495,6 +497,9 @@ function reiseCheck(r) {
   for (const c of r.laender.filter(vollWarnung)) dazu("warnung", "ziel", `Reisewarnung für ${landName(c)}. ${VERSICHERT}`);
   for (const c of r.laender.filter(teilWarnung)) dazu("warnung", "ziel", `Teilreisewarnung für ${landName(c)}: Einzelne Regionen sind betroffen. ${VERSICHERT}`);
   if (r.hatDatum && (r.mitAnreise ? abfahrt(r) : r.ankunft) < heute()) dazu("warnung", "zeit", "Der Termin liegt in der Vergangenheit.");
+  const schwach = schwacheZeit(r), zeit = besteZeit(r);
+  if (schwach) dazu("tipp", "zeit", `${schwach.laender.map(landName).join(" und ")}: ${monateText(schwach.monate)} liegt außerhalb der guten Reisezeit. Besser: ${monateText(schwach.besser)}.`);
+  if (zeit && !zeit.monate.length) dazu("tipp", "zeit", `${zeit.laender.map(landName).join(" und ")} haben keine gemeinsame gute Reisezeit. Plane lieber zwei Reisen.`);
   if (anreiseArt(r) === "auto") {
     const std = anreiseStunden(r), proTag = std / (r.hinNaechte + 1), nurFaehre = r.laender.filter(c => NUR_FAEHRE.has(c)).map(landName).join(", ");
     if (proTag > 10) dazu("warnung", "zeit", `Die Anreise ist ${kmGenau(r) ? "" : "ca. "}${zahl(autoKm(r))} km lang, grob ${std} Stunden reine Fahrt. ${r.hinNaechte ? "Plane noch eine Zwischenübernachtung ein." : "Plane eine Zwischenübernachtung ein."}`);
