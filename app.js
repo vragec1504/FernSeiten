@@ -1,6 +1,6 @@
 // Oberfläche der App: Startseite, Fragen, Reise, Reiseexperte und Fotos.
 "use strict";
-const VERSION = "2.2";
+const VERSION = "2.3";
 
 const ZEICHEN = Object.fromEntries(Object.entries({
   zurueck: '<path d="M15 5l-7 7 7 7"/>', hoch: '<path d="M6 15l6-6 6 6"/>', runter: '<path d="M6 9l6 6 6-6"/>', weg: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -22,7 +22,7 @@ const FRAGEN = [
 ];
 const ZIEL_FRAGE = String(FRAGEN.findIndex(f => f[0] === "ziel"));
 const ZEIT_FRAGE = String(FRAGEN.findIndex(f => f[0] === "zeit"));
-const REITER = { route: "Route", verbindungen: "Flüge &amp; Bahn", kosten: "Kosten", vorher: "Vorher", buchen: "Buchen", unterwegs: "Unterwegs", kasse: "Reisekasse", magazin: "Magazin", experte: "Experte", angaben: "Angaben" };
+const REITER = { route: "Route", verbindungen: "Flüge &amp; Bahn", kosten: "Kosten", vorher: "Vorher", buchen: "Buchen", unterwegs: "Unterwegs", kasse: "Reisekasse", tagebuch: "Tagebuch", magazin: "Magazin", experte: "Experte", angaben: "Angaben" };
 
 // ---------- Speicher ----------
 const LAGER = "fernseiten.reisen";
@@ -121,6 +121,7 @@ function holen(r, feld) {
   if (feld.startsWith("n:")) return r.reisende[feld.split(":")[1]].name;
   if (feld.startsWith("b:")) return r.eigeneBetraege[feld.slice(2)];
   if (feld.startsWith("q:")) return nummerVon(r, feld.slice(2));
+  if (feld.startsWith("t:")) return eintrag(r, feld.split(":")[1])[feld.split(":")[2]];
   return r[feld];
 }
 const GRENZEN = { naechte: [1, 180], flexTage: [0, 14], maxFahrstunden: [1, 12], verbrauch: [3, 25], "s.naechte": [1, 180], "s.halbeStunden": [0, 60] };
@@ -137,6 +138,7 @@ function ablegen(r, feld, wert) {
   } else if (feld.startsWith("n:")) r.reisende[feld.split(":")[1]].name = wert.slice(0, 40);
   else if (feld.startsWith("p:")) r.reisende[feld.split(":")[1]].alter = wert === null ? null : Math.min(wert, 120);
   else if (feld.startsWith("b:")) { const k = feld.slice(2); if (wert === null) { delete r.eigeneBetraege[k]; r.bezahlt = r.bezahlt.filter(x => x !== k); } else r.eigeneBetraege[k] = wert; }
+  else if (feld.startsWith("t:")) { const [, tag, k] = feld.split(":"); tagebuch(r).tage[tag] = { ...eintrag(r, tag), [k]: wert }; }
   else if (feld.startsWith("q:")) { const b = r.buchungen[feld.slice(2)]; if (b) b.nr = wert.slice(0, 80); }
   else if (feld === "anreiseMit") anreiseWaehlen(r, wert);
   else r[feld] = wert;
@@ -159,6 +161,7 @@ function startseite() {
 ${lesefehler ? `<p class="fehler">Deine gespeicherten Reisen ließen sich nicht lesen. Sie werden nicht überschrieben.</p>` : ""}
 ${installiert() ? "" : `<section class="band"><h2>Als App installieren</h2>${installFrage ? `<p>Dann hat FernSeiten ein eigenes Symbol und läuft auch ohne Internet.</p><div>${knopf("installieren", "App installieren", { klasse: "haupt" })}</div>` : apple ? `<ol><li>Öffne diese Seite in Safari und tippe auf das Teilen-Symbol.</li><li>Wähle „Zum Home-Bildschirm“.</li><li>Starte FernSeiten ab jetzt über das neue Symbol.</li></ol><p class="leise klein">Am besten vor der ersten Reise. Was du hier im Browser anlegst, taucht in der installierten App nicht auf.</p>` : `<p>Öffne das Menü deines Browsers und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>`}</section>`}
 <section class="stapel"><h2>Meine Reisen</h2>${reisen.length ? regal(reisen) : `<p class="leise">Noch keine Reise angelegt.</p>`}</section>
+<section class="band"><h2>Schon zurück?</h2><p>Mach aus deinen Fotos ein Reisetagebuch, auch für Reisen, die du nicht hier geplant hast.</p><div>${knopf("tagebuchNeu", "Tagebuch aus Fotos")}</div></section>
 ${regelnStart()}
 <section class="stapel"><h2>Zu zweit planen</h2><p>Schick eine Reise aus der App per Nachricht. Wer sie bekommt, kopiert die ganze Nachricht und fügt sie hier ein.</p><div class="reihe">${knopf("einfuegen", "Reise einfügen")}${reisen.length ? knopf("sicherung", "Alle Reisen sichern") : ""}${knopf("sicherungLesen", "Sicherung einlesen")}</div><input type="file" id="sicherungsdatei" accept=".json,application/json" hidden></section>
 <p class="leise klein">Deine Reisen liegen nur auf diesem Gerät. Wird die App gelöscht, sind sie weg. Version ${VERSION}</p></div>`;
@@ -291,7 +294,7 @@ function reiseSeite(r) {
   const f = titelFoto(r), varianten = reisen.filter(x => x.gruppe === r.gruppe).sort((a, b) => a.variante - b.variante);
   return `${fotoFlaeche(f, motivVon(r), { klasse: "reisekopf", innen: `<div class="schleier"></div><div class="reihe" style="justify-content:space-between">${rund("heim", "zurueck", "Zur Startseite")}<div class="reihe">${rund("titelfoto", "foto", "Titelfoto ändern")}${rund("senden", "teilen", "Reise senden")}${rund("menue", "mehr", "Mehr")}</div></div><div><h1>${esc(reiseTitel(r))}</h1><p>${zeitraumText(r, true)}, ${dauerText(r)}</p></div>`, quelle: nachweis(f) })}
 <div class="reiterleiste"><nav class="reiter" data-roll="reiter" aria-label="Bereiche der Reise">${Object.entries(REITER).map(([k, t]) => `<button data-a="reiter" data-w="${k}" ${ort.reiter === k ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav></div>
-<div class="reiseinhalt">${varianten.length > 1 ? `<div class="reihe">${varianten.map(v => `<button class="kachel" data-a="oeffnen" data-w="${v.id}" aria-pressed="${v.id === r.id}">Variante ${buchstabe(v)}</button>`).join("")}<button class="link" data-a="vergleichen">Vergleichen</button></div>` : ""}${{ route: routeInhalt, verbindungen: verbindungenInhalt, kosten: kostenInhalt, vorher: vorherInhalt, buchen: buchenInhalt, unterwegs: unterwegsInhalt, kasse: kasseInhalt, magazin: magazinInhalt, experte: expertenInhalt, angaben: angabenInhalt }[ort.reiter](r)}</div>`;
+<div class="reiseinhalt">${varianten.length > 1 ? `<div class="reihe">${varianten.map(v => `<button class="kachel" data-a="oeffnen" data-w="${v.id}" aria-pressed="${v.id === r.id}">Variante ${buchstabe(v)}</button>`).join("")}<button class="link" data-a="vergleichen">Vergleichen</button></div>` : ""}${{ route: routeInhalt, verbindungen: verbindungenInhalt, kosten: kostenInhalt, vorher: vorherInhalt, buchen: buchenInhalt, unterwegs: unterwegsInhalt, kasse: kasseInhalt, tagebuch: tagebuchInhalt, magazin: magazinInhalt, experte: expertenInhalt, angaben: angabenInhalt }[ort.reiter](r)}</div>`;
 }
 const checkListe = l => (l.length ? `<section class="stapel"><h2>Reise-Check</h2><div class="hinweise">${l.map(h => `<button class="${h.art}" data-a="hinweis" data-w="${h.ziel}">${ZEICHEN[h.art]}<span>${esc(h.text)}</span></button>`).join("")}</div></section>` : "");
 
@@ -333,7 +336,7 @@ function magazinInhalt(r) {
   const seiten = heftSeiten(r), ohneText = r.stationen.filter(s => !s.heftText.trim()).length;
   return `<section class="stapel"><p>Dein Heft hat ${seiten.length} Seiten. Wische, um durchzublättern.</p><div class="heftstreifen" data-roll="heft" tabindex="0" aria-label="Vorschau des Hefts" style="--z:.4">${seiten.map(s => `<div class="heftrahmen">${s}</div>`).join("")}</div>${pdfKnopf(r)}</section>
 ${r.stationen.length && ohneText ? `<section class="band"><h2>Mehr zu lesen</h2><p>${ohneText === r.stationen.length ? "Noch stehen nur kurze Texte im Heft." : `${mehr(ohneText, "Station hat", "Stationen haben")} noch keinen Artikel.`} Der Reiseexperte schreibt dir Vorwort, Artikel und Tipps.</p><div>${knopf("aufgabe", "Texte schreiben lassen", { w: "texte" })}</div></section>` : ""}
-<section class="stapel"><h2>Heft gestalten</h2>${textfeld(r, "heftFuer", "Für wen ist das Heft?", namenText(r.reisende) || "z. B. Anna und Tom")}${schalter(r, "heftWege", "Kapitel mit Flügen und Verbindungen")}${schalter(r, "heftKosten", "Seite mit den Kosten")}${schalter(r, "heftVorher", "Seiten mit Impfungen und Packliste")}${schalter(r, "heftBuero", "Seite für das Reisebüro")}${r.heftBuero && budgetGesamt(r) ? schalter(r, "heftBudget", "Dem Reisebüro mein Budget zeigen") : ""}${textfeld(r, "vorwort", "Vorwort", "z. B. worauf ihr euch freut", { lang: true })}</section>
+<section class="stapel"><h2>Heft gestalten</h2>${textfeld(r, "heftFuer", "Für wen ist das Heft?", namenText(r.reisende) || "z. B. Anna und Tom")}${heftTagebuchDa({ ...r, heftTagebuch: true }) ? schalter(r, "heftTagebuch", "Reisetagebuch mit Fotos") : ""}${r.stationen.length ? schalter(r, "heftStationen", "Route und Artikel zu den Stationen") : ""}${schalter(r, "heftWege", "Kapitel mit Flügen und Verbindungen")}${schalter(r, "heftKosten", "Seite mit den Kosten")}${schalter(r, "heftVorher", "Seiten mit Impfungen und Packliste")}${schalter(r, "heftBuero", "Seite für das Reisebüro")}${r.heftBuero && budgetGesamt(r) ? schalter(r, "heftBudget", "Dem Reisebüro mein Budget zeigen") : ""}${textfeld(r, "vorwort", "Vorwort", "z. B. worauf ihr euch freut", { lang: true })}</section>
 ${r.stationen.length ? `<section class="stapel"><h2>Fotos und Artikel</h2><p class="leise">Tippe eine Station an, um Foto oder Text zu ändern.</p><div class="fotowahl">${r.stationen.map((s, i) => `<button data-a="station" data-w="${i}" style="text-align:left">${fotoFlaeche(s.foto, motivVon(r, s), { klein: true })}<span class="klein">${i + 1}. ${esc(ortsName(s))}</span></button>`).join("")}</div></section>` : ""}`;
 }
 let pdf = null; // { id, stand, datei, laeuft }
@@ -465,14 +468,15 @@ function fotoSetzen(r, foto) {
 let gem = null; // { aufgabe, eigene, antwort, fehler, ergebnis, gewaehlt, laeuft, schritt, text, kosten }
 const neueAufgabe = k => ({ aufgabe: k, eigene: "", antwort: "", fehler: "", ergebnis: null, gewaehlt: {}, laeuft: null, schritt: "", text: "", kosten: 0, station: "", lage: 0, kopiert: false, flug: null });
 const frageAn = (r, g) => expertenFrage(r, g.aufgabe, g.aufgabe === "planb" ? planBText(r, g) : g.eigene);
+const frageText = (r, g) => (g.aufgabe === "tagebuch" ? tagebuchFrage(r, g) : frageAn(r, g));
 const kostenZeile = () => (gem.kosten ? `<p class="leise klein">Diese Anfrage hat ca. ${dollar(gem.kosten)} gekostet.</p>` : "");
 function expertenBlatt(r) {
   const a = AUFGABEN[gem.aufgabe], auto = schluessel(), fehler = gem.fehler ? `<p class="fehler" role="alert">${esc(gem.fehler)}</p>` : "";
   if (gem.ergebnis) return blattForm(a.titel, ergebnisInhalt(r));
   if (gem.laeuft) return blattForm(a.titel, `<div class="denkt" role="status"><i></i><p id="schritt"><b>${esc(gem.schritt)}</b></p></div><p>Das kann ein paar Minuten dauern. Lass die App so lange offen und das Display an.</p><div>${knopf("abbrechen", "Abbrechen")}</div>`);
   if (gem.text) return blattForm(a.titel, `<p class="leise">${esc(gem.eigene)}</p><div class="antworttext">${esc(gem.text)}</div>${kostenZeile()}<div class="reihe">${knopf("antwortKopieren", "Antwort kopieren")}${knopf("nochmalFragen", "Neue Frage", { klasse: "haupt" })}</div>`);
-  const ansehen = `<details class="mehr"><summary>Frage ansehen</summary><div class="vorschau" id="fragetext">${esc(frageAn(r, gem))}</div></details>`;
-  const frage = gem.aufgabe === "planb" ? planBForm(r, gem) : gem.aufgabe === "frage" ? `<label class="feld"><span>Was willst du wissen?</span><textarea id="eigeneFrage" placeholder="z. B. Lohnt sich ein Abstecher nach Lüderitz?">${esc(gem.eigene)}</textarea></label>` : "";
+  const ansehen = `<details class="mehr"><summary>Frage ansehen</summary><div class="vorschau" id="fragetext">${esc(frageText(r, gem))}</div></details>`;
+  const frage = gem.aufgabe === "planb" ? planBForm(r, gem) : gem.aufgabe === "tagebuch" ? tagebuchForm(r, gem) : gem.aufgabe === "frage" ? `<label class="feld"><span>Was willst du wissen?</span><textarea id="eigeneFrage" placeholder="z. B. Lohnt sich ein Abstecher nach Lüderitz?">${esc(gem.eigene)}</textarea></label>` : "";
   const oeffnen = (text, klasse) => `<a class="knopf ${klasse}" data-a="frageKopieren" href="${CLAUDE}" target="_blank" rel="noopener">${text} ${ZEICHEN.raus}</a>`;
   if (auto) return blattForm(a.titel, `${frage}${fehler}${kostenZeile()}<div>${knopf("losfragen", gem.fehler ? "Noch mal versuchen" : "Claude fragen", { klasse: "haupt" })}</div>${ansehen}`);
   if (!a.liest || (a.fragt && !gem.kopiert)) return blattForm(a.titel, `${frage}<div>${oeffnen("Kopieren und Claude öffnen", "haupt")}</div><p class="leise">In Claude ins Textfeld einfügen und absenden.</p>${ansehen}`);
@@ -501,13 +505,16 @@ async function losfragen() {
   const auftrag = gem, id = ort.id, r = hier();
   if (auftrag.laeuft) return;
   if (auftrag.aufgabe === "frage" && !auftrag.eigene.trim()) { melden("Schreib zuerst deine Frage auf."); return; }
+  if (auftrag.aufgabe === "tagebuch" && !schreibTage(r, auftrag).length) { melden("Alle Tage haben schon einen Text."); return; }
   const halt = new AbortController();
   Object.assign(auftrag, { laeuft: halt, schritt: "Claude liest deine Angaben", fehler: "", kosten: 0 });
   const zeigenBlatt = () => { if (gem === auftrag && blatt.open) { setzen(blatt, expertenBlatt(hier())); blatt.scrollTop = 0; } };
   zeigenBlatt();
   let wach = null; try { wach = await navigator.wakeLock.request("screen"); } catch {}
   try {
-    const text = await claudeFragen(frageAn(r, auftrag), {
+    let frage = frageText(r, auftrag);
+    if (auftrag.aufgabe === "tagebuch" && nurTagebuch(r).bilder) frage = await mitBildern(r, auftrag, frage);
+    const text = await claudeFragen(frage, {
       signal: halt.signal, suchen: AUFGABEN[auftrag.aufgabe].suchen,
       beiSchritt: s => { auftrag.schritt = s; const f = $("#schritt b"); if (f && gem === auftrag) f.textContent = s; },
       beiKosten: k => { auftrag.kosten += k; try { localStorage.setItem(AUSGABEN_LAGER, String(ausgaben() + k)); } catch {} },
@@ -530,6 +537,7 @@ function ergebnisInhalt(r) {
   }
   if (gem.aufgabe === "unterkunft") return `<p>Tippe an, was dir gefällt. Offene kannst du später in der Station auswählen.</p>${r.stationen.map((s, i) => (e[i] && e[i].length ? `<section class="routenort"><h3><span class="nr">${i + 1}</span> ${esc(ortText(s))}</h3>${wahl(s, i, e[i])}</section>` : "")).join("")}${warnung}${knopf("haeuserNehmen", "Vorschläge übernehmen", { klasse: "haupt breit" })}`;
   if (gem.aufgabe === "verbindungen") return `${e.anreise.length ? `<p>Tippe an, was dir am besten passt. Du kannst das später ändern.</p>` : ""}${verbindungenVorschau(r, e, gem.flug)}${warnung}${knopf("verbindungenNehmen", "Vorschläge übernehmen", { klasse: "haupt breit" })}`;
+  if (gem.aufgabe === "tagebuch") return tagebuchErgebnis(r, e);
   if (gem.aufgabe === "tacheles") return `<ol class="schritte">${e.map(p => `<li><div><b>${esc(p.titel)}</b><p>${esc(p.text)}</p></div></li>`).join("")}</ol>${kostenZeile()}${knopf("tachelesNehmen", "Bei der Route speichern", { klasse: "haupt breit" })}`;
   if (gem.aufgabe === "planb") return `<p>Tippe an, was du behalten willst. Es steht dann unter „Unterwegs“ beim Ort.</p><div class="stapel">${e.map((p, k) => `<button class="kachel option" data-a="planBWahl" data-w="${k}" aria-pressed="${!!gem.gewaehlt[k]}"><b>${esc(p.titel)}</b><span>${esc(p.text)}</span></button>`).join("")}</div>${kostenZeile()}${knopf("planBNehmen", "Auswahl behalten", { klasse: "haupt breit" })}`;
   if (gem.aufgabe === "packen") return `${e.klima ? `<div class="stapel"><h3>Wetter zur Reisezeit</h3><p>${esc(e.klima)}</p></div>` : ""}<div class="stapel"><h3>Kommt auf die Liste</h3><ul class="impf">${e.dazu.map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>${warnung}${knopf("packenNehmen", "Auf die Packliste setzen", { klasse: "haupt breit" })}`;
@@ -539,7 +547,7 @@ function antwortDeuten(auftrag, r, text) {
   auftrag.antwort = text; auftrag.fehler = "";
   try {
     if (istFrage(text)) throw new Error("In der Zwischenablage liegt noch deine Frage. Tippe in Claude unter der Antwort auf das Kopieren-Symbol.");
-    auftrag.ergebnis = { route: routeAusAntwort, verbindungen: verbindungenAusAntwort, unterkunft: unterkuenfteAusAntwort, texte: texteAusAntwort, packen: packenAusAntwort, tacheles: tachelesAusAntwort, planb: planBAusAntwort }[auftrag.aufgabe](r, antwortLesen(text));
+    auftrag.ergebnis = { route: routeAusAntwort, verbindungen: verbindungenAusAntwort, unterkunft: unterkuenfteAusAntwort, texte: texteAusAntwort, packen: packenAusAntwort, tacheles: tachelesAusAntwort, planb: planBAusAntwort, tagebuch: tagebuchAusAntwort }[auftrag.aufgabe](r, antwortLesen(text));
     auftrag.gewaehlt = {};
   } catch (f) { auftrag.fehler = f.message; }
 }
@@ -557,6 +565,7 @@ async function verpacken(r) {
   const k = klon(r);
   if (k.titelfoto && k.titelfoto.eigen) k.titelfoto = null;
   k.start = startGrob(k.start); k.strecke = null;
+  if (k.tagebuch) k.tagebuch = { ...k.tagebuch, fotos: [], orte: [] };
   k.stationen.forEach(s => { if (s.foto && s.foto.eigen) s.foto = null; });
   const roh = new TextEncoder().encode(JSON.stringify(k));
   return window.CompressionStream ? "FS1." + b64(await durch(roh, new CompressionStream("deflate"))) : "FS0." + b64(roh);
@@ -599,7 +608,7 @@ const dateiName = t => t.replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " 
 const freieVariante = g => { const da = new Set(reisen.filter(x => x.gruppe === g).map(x => x.variante)); let n = 0; while (da.has(n)) n++; return Math.min(n, 25); };
 
 // Eine Variante ist wieder ein Entwurf: Buchungen und Ausgaben gehören zur ursprünglichen Reise.
-const varianteSaeubern = n => Object.assign(n, { status: "", buchungen: {}, ausgaben: [], tacheles: null });
+const varianteSaeubern = n => Object.assign(n, { status: "", buchungen: {}, ausgaben: [], tacheles: null, tagebuch: null });
 
 // ---------- Was die Knöpfe tun ----------
 const hier = () => reiseMit(ort.id);
@@ -685,6 +694,7 @@ const aktionen = {
     const r = hier(), [k, i] = w.split("|");
     if (gem && gem.laeuft) { if (gem.aufgabe === k) { blattAuf(() => expertenBlatt(hier())); return; } gem.laeuft.abort(); }
     gem = neueAufgabe(k);
+    if (k === "tagebuch") { if (!auswertung(r).tage.length) { if (blatt.open) blattZu(); aktionen.reiter("tagebuch"); melden("Lade zuerst Fotos hoch oder leg einen Tag an."); return true; } gem.station = i || ""; }
     if (k === "planb") { const p = heutePlatz(r); gem.station = r.stationen[i !== undefined ? +i : p.art === "da" ? p.i : 0].id; }
     blattAuf(() => expertenBlatt(hier()));
     if (AUFGABEN[k].fragt) return;
@@ -697,7 +707,7 @@ const aktionen = {
   antwortKopieren() { kopieren(gem.text).then(ok => melden(ok ? "Antwort kopiert." : "Kopieren ging nicht.")); },
   frageKopieren() {
     if (AUFGABEN[gem.aufgabe].liest) { warteSetzen({ id: ort.id, aufgabe: gem.aufgabe, zeit: Date.now(), station: gem.station, lage: gem.lage, eigene: gem.eigene }); if (!gem.kopiert) { const g = gem; setTimeout(() => { g.kopiert = true; if (gem === g && blatt.open) setzen(blatt, expertenBlatt(hier())); }, 600); } }
-    kopieren(frageAn(hier(), gem)).then(ok => melden(ok ? "Frage kopiert. In Claude einfügen." : "Kopieren ging nicht. Öffne „Frage ansehen“ und kopiere den Text von Hand."));
+    kopieren(frageText(hier(), gem)).then(ok => melden(ok ? "Frage kopiert. In Claude einfügen." : "Kopieren ging nicht. Öffne „Frage ansehen“ und kopiere den Text von Hand."));
     return true;
   },
   schluesselMerken() {
@@ -741,7 +751,7 @@ const aktionen = {
   reiseWeg() { const r = hier(); sicherFragen("Ganze Reise löschen?", "Alle Varianten verschwinden. Das lässt sich nicht rückgängig machen.", "Löschen", () => { reisen = reisen.filter(x => x.gruppe !== r.gruppe); sichern(); gehe("", true); }); },
 
   async senden() {
-    const r = hier(), eigene = [r.titelfoto, ...r.stationen.map(s => s.foto)].some(f => f && f.eigen);
+    const r = hier(), eigene = [r.titelfoto, ...r.stationen.map(s => s.foto)].some(f => f && f.eigen) || nurTagebuch(r).fotos.length > 0;
     const text = `${reiseTitel(r)} aus FernSeiten. So öffnest du die Reise: diese ganze Nachricht kopieren, in der App auf der Startseite „Reise einfügen“ antippen.\n\n${await verpacken(r)}`;
     aktionen.sendenLos = async () => { if (navigator.share) { try { await navigator.share({ text }); return; } catch (f) { if (f.name === "AbortError") return; } } melden(await kopieren(text) ? "Kopiert. Jetzt in eine Nachricht einfügen." : "Kopieren ging nicht."); };
     aktionen.sendenKopie = async () => melden(await kopieren(text) ? "Kopiert. Jetzt in eine Nachricht einfügen." : "Kopieren ging nicht.");
@@ -751,13 +761,13 @@ const aktionen = {
   async reiseHolen() { let t = ""; try { t = await navigator.clipboard.readText(); } catch {} if (t.trim()) reiseAnnehmen(t); else melden("Es kam nichts an. Füge die Nachricht von Hand ins Feld ein."); },
   reiseLesen() { reiseAnnehmen($("#reisetext").value); },
   einbauNeu() { if (reisen.some(x => x.gruppe === einbau.gruppe && x.variante === einbau.variante)) einbau.variante = freieVariante(einbau.gruppe); einbauFertig(einbau); },
-  einbauErsetzen() { reisen = reisen.filter(x => x.id !== einbau.id); einbauFertig(einbau); },
+  einbauErsetzen() { const da = reiseMit(einbau.id); if (da && da.tagebuch && da.tagebuch.fotos.length) einbau.tagebuch = { ...(einbau.tagebuch || da.tagebuch), fotos: da.tagebuch.fotos, orte: da.tagebuch.orte }; reisen = reisen.filter(x => x.id !== einbau.id); einbauFertig(einbau); },
   einbauVariante() { einbau.id = neueId(); einbau.variante = freieVariante(einbau.gruppe); einbauFertig(einbau); },
   sicherung() { dateiGeben(new Blob([JSON.stringify({ app: "FernSeiten", version: VERSION, reisen, regeln: standardRegeln() }, null, 1)], { type: "application/json" }), `FernSeiten Sicherung ${heute()}.json`); },
   sicherungLesen() { $("#sicherungsdatei").click(); },
   async installieren() { if (installFrage) { installFrage.prompt(); await installFrage.userChoice; installFrage = null; zeigen(); } },
 };
-Object.assign(aktionen, begleiterAktionen, verbindungsAktionen);
+Object.assign(aktionen, begleiterAktionen, verbindungsAktionen, tagebuchAktionen);
 function einbauFertig(r) { reisen.push(r); sichern(); blattZu(); gehe(r.fertig ? `reise/${r.id}/route` : `reise/${r.id}/frage/${r.schritt}`); melden("Reise übernommen."); }
 
 document.addEventListener("click", e => {
@@ -770,7 +780,7 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => {
   const el = e.target, r = hier();
   if (el.id === "laendersuche") { laenderWort = el.value; $("#laenderliste").innerHTML = laenderListe(r); return; }
-  if (el.id === "eigeneFrage") { gem.eigene = el.value; $("#fragetext").textContent = frageAn(r, gem); return; }
+  if (el.id === "eigeneFrage") { gem.eigene = el.value; $("#fragetext").textContent = frageText(r, gem); return; }
   if (begleiterEingabe(el, r)) return;
   if (el.id === "antwort") { gem.antwort = el.value; return; }
   if (!r || !el.dataset.feld) return;
@@ -790,6 +800,7 @@ document.addEventListener("change", async e => {
     } catch { melden("Das ist keine Sicherung von FernSeiten."); }
     return;
   }
+  if (tagebuchWahl(el, r)) return;
   if (begleiterWahl(el, r)) return;
   if (!r) return;
   if (el.id === "eigenesFoto" && el.files[0]) { try { fotoSetzen(r, await eigenesSichern(el.files[0])); } catch { melden("Das Foto konnte nicht übernommen werden."); } return; }
@@ -824,6 +835,6 @@ try { localStorage.removeItem("fernseiten.helfer"); } catch {}
 zurueckAusClaude();
 warnungenHolen().then(neu => { if (neu) zeigenWennFrei(); }).catch(() => {});
 appFotosHolen().then(neu => { if (neu && ort.art !== "reise") zeigenWennFrei(); }).catch(() => {});
-eigeneAufraeumen(reisen).catch(() => {});
+if (!lesefehler) eigeneAufraeumen(reisen).catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

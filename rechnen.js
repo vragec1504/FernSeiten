@@ -142,7 +142,7 @@ const LEERE_REISE = {
   unterwegs: "offen", andereSeite: "ok", automatik: false, maxFahrstunden: 4,
   umstiege: "einer", flugklasse: "economy", tempo: "ausgewogen", interessen: [], regeln: [], eigeneRegeln: [],
   stationen: [], eigeneBetraege: {}, bezahlt: [],
-  titelfoto: null, heftFuer: "", vorwort: "", heftKosten: true, heftBuero: true, heftBudget: true, heftVorher: true, heftWege: true, verbindungen: null,
+  titelfoto: null, heftFuer: "", vorwort: "", heftKosten: true, heftBuero: true, heftBudget: true, heftVorher: true, heftWege: true, heftTagebuch: true, heftStationen: true, verbindungen: null, tagebuch: null,
   packFertig: [], packWeg: [], packEigene: [],
   status: "", regelStufen: {}, tacheles: null, buchungen: {}, buchEigene: [], kasseRahmen: null, kasseKurs: null, ausgaben: [],
 };
@@ -266,6 +266,7 @@ function reiseLesen(roh) {
   });
   // Buchungen zu Stationen, die es nicht mehr gibt, fallen weg.
   const da = new Set(r.stationen.map(s => s.id));
+  r.tagebuch = tagebuchSaeubern(r.tagebuch);
   r.verbindungen = verbindungenSaeubern(r.verbindungen);
   if (r.verbindungen) r.verbindungen.wege = r.verbindungen.wege.filter(w => w.id === "start" || da.has(w.id));
   r.buchungen = Object.fromEntries(Object.entries(r.buchungen).filter(([k, b]) => /^[\w:-]{1,80}$/.test(k) && b && typeof b === "object" && (!/^(bett|weg):/.test(k) || da.has(k.split(":")[1]))).map(([k, b]) => [k, { ok: b.ok === true, nr: text(b.nr).slice(0, 80), stand: text(b.stand).slice(0, 400) }]));

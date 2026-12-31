@@ -129,11 +129,13 @@ function linieLesen(t) {
 // ---------- Karte auf dem Bildschirm ----------
 const merkator = l => { const s = Math.sin(l.breite * Math.PI / 180); return [(l.laenge + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
 function landkarte(r, b, h) {
-  const s = strecke(r);
-  if (!s) return "";
-  const linie = linieLesen(s.linie).map(merkator), orte = autoKette(r).map(i => ({ i, l: lage(r.stationen[i]) })).filter(p => p.l);
-  if (linie.length < 2) return "";
-  const alle = [...linie, merkator(r.start), ...orte.map(p => merkator(p.l))], X = alle.map(p => p[0]), Y = alle.map(p => p[1]);
+  const s = strecke(r), linie = s ? linieLesen(s.linie) : [];
+  return linie.length < 2 ? "" : kartenBild(linie, autoKette(r).map(i => ({ i, l: lage(r.stationen[i]) })).filter(p => p.l), r.start, b, h, `Karte der Strecke ab ${r.start.ort || "Start"}`);
+}
+/** Karte mit nummerierten Orten. Ohne Linie werden die Orte der Reihe nach verbunden. */
+function kartenBild(weglinie, orte, start, b, h, name) {
+  const linie = (weglinie.length ? weglinie : orte.map(p => p.l)).map(merkator);
+  const alle = [...linie, ...(start ? [merkator(start)] : []), ...orte.map(p => merkator(p.l))], X = alle.map(p => p[0]), Y = alle.map(p => p[1]);
   const x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
   const z = Math.max(2, Math.min(15, Math.floor(Math.log2(Math.min((b - 50) / (x1 - x0 || 1e-9), (h - 60) / (y1 - y0 || 1e-9)) / 256)))), welt = 256 * 2 ** z;
   const links = (x0 + x1) / 2 * welt - b / 2, oben = (y0 + y1) / 2 * welt - h / 2, xy = p => [p[0] * welt - links, p[1] * welt - oben];
@@ -144,7 +146,7 @@ function landkarte(r, b, h) {
   }
   const gruppen = [];
   for (const p of orte) { const [x, y] = xy(merkator(p.l)), da = gruppen.find(g => Math.hypot(g.x - x, g.y - y) < 20); if (da) da.nr.push(p.i + 1); else gruppen.push({ x, y, nr: [p.i + 1] }); }
-  const [sx, sy] = xy(merkator(r.start)), weg = linie.map(p => xy(p).map(v => v.toFixed(1)).join(",")).join(" ");
+  const [sx, sy] = start ? xy(merkator(start)) : [0, 0], weg = linie.map(p => xy(p).map(v => v.toFixed(1)).join(",")).join(" ");
   const marke = g => { const t = g.nr.length > 3 ? `${g.nr[0]}–${g.nr[g.nr.length - 1]}` : g.nr.join("·"), w = Math.max(26, t.length * 8 + 14); return `<rect x="${(g.x - w / 2).toFixed(1)}" y="${(g.y - 13).toFixed(1)}" width="${w}" height="26" rx="13" fill="#c93a18" stroke="#fff" stroke-width="2"/><text x="${g.x.toFixed(1)}" y="${(g.y + 5).toFixed(1)}" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">${t}</text>`; };
-  return `<div class="landkarte" style="aspect-ratio:${b}/${h}">${bilder.join("")}<svg viewBox="0 0 ${b} ${h}" role="img" aria-label="Karte der Strecke ab ${esc(r.start.ort || "Start")}"><polyline points="${weg}" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${weg}" fill="none" stroke="#003d45" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})"><circle r="14" fill="#003d45" stroke="#fff" stroke-width="2"/><path d="M-6.500 1 0-5.500 6.500 1M-4.500-.5V6h9V-.5" fill="none" stroke="#fff" stroke-width="1.800" stroke-linejoin="round" stroke-linecap="round"/></g>${gruppen.map(marke).join("")}</svg><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a></div>`;
+  return `<div class="landkarte" style="aspect-ratio:${b}/${h}">${bilder.join("")}<svg viewBox="0 0 ${b} ${h}" role="img" aria-label="${esc(name)}"><polyline points="${weg}" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${weg}" fill="none" stroke="#003d45" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>${start ? `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})"><circle r="14" fill="#003d45" stroke="#fff" stroke-width="2"/><path d="M-6.500 1 0-5.500 6.500 1M-4.500-.5V6h9V-.5" fill="none" stroke="#fff" stroke-width="1.800" stroke-linejoin="round" stroke-linecap="round"/></g>` : ""}${gruppen.map(marke).join("")}</svg><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a></div>`;
 }

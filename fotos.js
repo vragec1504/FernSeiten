@@ -101,7 +101,7 @@ async function bildHolen(url) {
   }
 }
 function bildAdresse(foto, klein) {
-  if (foto.eigen) return eigenesFoto(foto.eigen);
+  if (foto.eigen) return klein ? eigenesFoto(foto.eigen + "-k").catch(() => eigenesFoto(foto.eigen)) : eigenesFoto(foto.eigen);
   const url = klein ? foto.url.replace("/1280px-", "/330px-") : foto.url;
   if (geladen.has(url)) return Promise.resolve(geladen.get(url));
   if (!laufend.has(url)) {
@@ -119,7 +119,7 @@ function bilderFuellen(wurzel) {
     const foto = JSON.parse(el.dataset.foto), klein = el.dataset.klein === "1";
     el.removeAttribute("data-foto");
     const zeigen = u => { el.style.backgroundImage = `url("${u}")`; el.classList.add("da"); };
-    const fertig = foto.eigen ? eigeneAdressen.get(foto.eigen) : geladen.get(foto.url) || (klein && geladen.get(foto.url.replace("/1280px-", "/330px-")));
+    const fertig = foto.eigen ? (klein && eigeneAdressen.get(foto.eigen + "-k")) || eigeneAdressen.get(foto.eigen) : geladen.get(foto.url) || (klein && geladen.get(foto.url.replace("/1280px-", "/330px-")));
     if (fertig) { el.style.transition = "none"; zeigen(fertig); } else bildAdresse(foto, klein).then(zeigen).catch(() => {});
   }
 }
@@ -184,7 +184,7 @@ async function eigenesSichern(datei) {
 }
 /** Löscht eigene Fotos, die keine Reise mehr verwendet. */
 async function eigeneAufraeumen(reisen) {
-  const gebraucht = new Set(reisen.flatMap(r => [r.titelfoto, ...r.stationen.map(s => s.foto)]).filter(f => f && f.eigen).map(f => f.eigen));
+  const gebraucht = new Set(reisen.flatMap(r => [r.titelfoto, ...r.stationen.map(s => s.foto)]).filter(f => f && f.eigen).map(f => f.eigen).concat(reisen.flatMap(r => (r.tagebuch ? r.tagebuch.fotos.map(x => x.id) : []))).flatMap(id => [id, id + "-k"]));
   const alle = await bank("readonly", s => s.getAllKeys());
   for (const id of alle) if (!gebraucht.has(id)) await bank("readwrite", s => s.delete(id));
 }

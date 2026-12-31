@@ -10,6 +10,7 @@ const AUFGABEN = {
   packen: { titel: "Packliste ergänzen", text: "Der Experte schaut auf Klima und Jahreszeit und nennt, was auf deiner Liste noch fehlt.", liest: true },
   tacheles: { titel: "Tacheles", text: "Vier bis sechs ehrliche Punkte: Risiken, Saison und was an deiner Reise nicht passt.", liest: true },
   planb: { titel: "Plan B", text: "Regen, Ausfall oder Verspätung? Drei Alternativen für einen Ort deiner Route.", liest: true, brauchtRoute: true, fragt: true },
+  tagebuch: { titel: "Tagebuch schreiben", text: "Ein schöner Text für jeden Reisetag, aus euren Fotos, Orten und Stichworten.", liest: true, fragt: true, suchen: 6 },
   frage: { titel: "Eigene Frage stellen", text: "Der Experte bekommt deine Reise mitgeliefert und kennt damit den Zusammenhang.", liest: false, fragt: true },
 };
 
