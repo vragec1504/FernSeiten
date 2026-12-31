@@ -34,14 +34,14 @@ function regal(alle) {
   const l = regalReisen(alle), heft = r => {
     const n = alle.filter(x => x.gruppe === r.gruppe).length, s = statusVon(r), noch = tageBis(heute(), ersterTag(r));
     const wann = s !== "gebucht" ? "" : !r.hatDatum ? "Termin fehlt noch" : noch > 0 ? `noch ${mehr(noch, "Tag", "Tage")}` : "läuft gerade";
-    return `<button class="titelheft" data-a="oeffnen" data-w="${r.id}">${fotoFlaeche(titelFoto(r), motivVon(r), { innen: `<div class="schleier"></div><span>FernSeiten</span><span>${esc(reiseTitel(r))}</span>` })}<div><strong>${esc(reiseTitel(r))}</strong><span class="leise klein">${r.fertig ? `${dauerText(r)}${n > 1 ? `, ${n} Varianten` : ""}` : `Frage ${r.schritt + 1} von ${FRAGEN.length}`}</span>${wann ? `<span class="klein wann">${wann}</span>` : ""}</div></button>`;
+    return reiseKarte(r, r.fertig ? `${dauerText(r)}${n > 1 ? `, ${n} Varianten` : ""}` : `Frage ${r.schritt + 1} von ${FRAGEN.length}`, wann, "oeffnen", r.id);
   };
   const teile = [["gebucht", "Gebucht"], ["entwurf", "Entwürfe"], ["idee", "Ideen"], ["gemacht", "Gemacht"]].map(([k, name]) => {
     const x = l.filter(r => statusVon(r) === k);
     if (k === "gebucht") x.sort((a, b) => (a.hatDatum ? a.ankunft : "9") < (b.hatDatum ? b.ankunft : "9") ? -1 : 1);
     return x.length ? `<div class="gruppe"><h3>${name}</h3><div class="regal">${x.map(heft).join("")}</div></div>` : "";
   });
-  return `<div class="weit">${teile.join("")}</div>`;
+  return `<div class="weit regale">${teile.join("")}</div>`;
 }
 
 // ---------- Buchen ----------

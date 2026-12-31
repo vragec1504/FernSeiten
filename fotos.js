@@ -3,7 +3,6 @@
 
 // Feste Bilder der App. Fotograf und Lizenz holt die App beim ersten Laden dazu.
 const APP_FOTOS = {
-  start: ["198 Granite rock in La Digue Island at sunset Photo by Giles Laurent.jpg", "La Digue, Seychellen", "meer"],
   ziel: ["006 Dune 45 in Sossusvlei at sunrise Photo by Giles Laurent.jpg", "Sossusvlei, Namibia", "wueste"],
   zeit: ["Bali, Rice fields, Rice terraces in East Bali, Indonesia.jpg", "Reisterrassen, Bali", "wald"],
   reisende: ["2016 Prowincja Krabi, Ko Phi Phi Don, Plaża Loh Moo Dee, Łodzie długoogonowe (01).jpg", "Ko Phi Phi Don, Thailand", "meer"],

@@ -1,6 +1,6 @@
 // Oberfläche der App: Startseite, Fragen, Reise, Reiseexperte und Fotos.
 "use strict";
-const VERSION = "2.3";
+const VERSION = "3.0";
 
 const ZEICHEN = Object.fromEntries(Object.entries({
   zurueck: '<path d="M15 5l-7 7 7 7"/>', hoch: '<path d="M6 15l6-6 6 6"/>', runter: '<path d="M6 9l6 6 6-6"/>', weg: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -55,8 +55,8 @@ function melden(text) {
 const gehe = (weg, ersetzen) => { if (ersetzen) { history.replaceState(null, "", "#" + weg); lesen(); } else if (location.hash === "#" + weg) lesen(); else location.hash = weg; };
 function lesen() {
   const [a, id, teil, n] = location.hash.slice(1).split("/"), r = a === "reise" && reiseMit(id);
-  const neu = !r ? { art: "start" } : teil === "frage" && FRAGEN[+n] ? { art: "frage", id, n: +n } : { art: "reise", id, reiter: teil in REITER ? teil : "route" };
-  const gewechselt = JSON.stringify(neu) !== JSON.stringify(ort), nurReiter = neu.art === "reise" && ort.art === "reise" && neu.id === ort.id;
+  const neu = !r ? { art: a === "reisen" || a === "tagebuch" ? a : "start" } : teil === "frage" && FRAGEN[+n] ? { art: "frage", id, n: +n } : { art: "reise", id, reiter: teil in REITER || teil in PHASEN ? teil : phaseZuerst(r) };
+  const gewechselt = JSON.stringify(neu) !== JSON.stringify(ort), nurReiter = neu.art === "reise" && ort.art === "reise" && neu.id === ort.id && !(neu.reiter in PHASEN) && !(ort.reiter in PHASEN);
   ort = neu;
   if (gewechselt && blatt.open) blatt.close();
   zeigen();
@@ -73,13 +73,13 @@ function setzen(ziel, html) {
   if (e) { e.focus({ preventScroll: true }); try { if (von !== null) e.setSelectionRange(von, von); } catch {} }
   bilderFuellen(ziel);
   const reiter = ziel.querySelector('.reiter [aria-current="page"]');
-  if (reiter) { const n = reiter.parentElement, links = reiter.offsetLeft - n.offsetLeft; if (links < n.scrollLeft + 10 || links + reiter.offsetWidth > n.scrollLeft + n.clientWidth - 10) n.scrollLeft = links - (n.clientWidth - reiter.offsetWidth) / 2; reiterRand(n); }
+  if (reiter) { const n = reiter.parentElement, links = reiter.offsetLeft - n.offsetLeft; if (links < n.scrollLeft + 70 || links + reiter.offsetWidth > n.scrollLeft + n.clientWidth - 70) n.scrollLeft = links - (n.clientWidth - reiter.offsetWidth) / 2; reiterRand(n); }
 }
 /** Blendet die Reiterleiste dort aus, wo es noch weitergeht. */
 function reiterRand(n) { n.classList.toggle("links", n.scrollLeft > 4); n.classList.toggle("rechts", n.scrollLeft + n.clientWidth < n.scrollWidth - 4); }
 function zeigen() {
   const r = ort.id && reiseMit(ort.id);
-  setzen(app, ort.art === "start" ? startseite() : ort.art === "frage" ? frageSeite(r, ort.n) : reiseSeite(r));
+  setzen(app, ort.art === "start" ? startseite() : ort.art === "reisen" ? reisenSeite() : ort.art === "tagebuch" ? tagebuchSeite() : ort.art === "frage" ? frageSeite(r, ort.n) : reiseSeite(r));
   document.title = r ? `${reiseTitel(r)} – FernSeiten` : "FernSeiten";
   if (blatt.open && blattBau) setzen(blatt, blattBau());
   if (r && ort.art === "reise") fotosErgaenzen(r);
@@ -148,29 +148,16 @@ const nachweis = f => (f && !f.eigen ? `<a class="nachweis" href="${esc(f.seite 
 const appBild = (k, klasse, innen = "") => { const f = appFoto(k); return fotoFlaeche(f, APP_FOTOS[k][2], { klasse, innen, quelle: nachweis(f && { ...f, ort: APP_FOTOS[k][1] }) }); };
 const titelFoto = r => r.titelfoto || (r.stationen.find(s => s.foto) || {}).foto || null;
 
-// ---------- Startseite ----------
+// ---------- Installieren ----------
 let installFrage = null;
 const installiert = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-addEventListener("beforeinstallprompt", e => { e.preventDefault(); installFrage = e; if (ort.art === "start") zeigen(); });
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installFrage = e; if (ort.art === "reisen") zeigen(); });
 addEventListener("appinstalled", () => { installFrage = null; melden("FernSeiten liegt jetzt auf dem Home-Bildschirm."); });
-
-function startseite() {
-  const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  return `${appBild("start", "held", `<div class="schleier"></div><div class="kopfzeile"><h1>Fern&shy;Seiten</h1></div><div class="unten"><h2>Reisen, frei geplant</h2><p>Lege Ziel, Budget und Wünsche fest. Kein Paket, keine Vorgaben.</p>${knopf("neu", "Neue Reise", { klasse: "haupt" })}</div>`)}
-<div class="inhalt">
-${lesefehler ? `<p class="fehler">Deine gespeicherten Reisen ließen sich nicht lesen. Sie werden nicht überschrieben.</p>` : ""}
-${installiert() ? "" : `<section class="band"><h2>Als App installieren</h2>${installFrage ? `<p>Dann hat FernSeiten ein eigenes Symbol und läuft auch ohne Internet.</p><div>${knopf("installieren", "App installieren", { klasse: "haupt" })}</div>` : apple ? `<ol><li>Öffne diese Seite in Safari und tippe auf das Teilen-Symbol.</li><li>Wähle „Zum Home-Bildschirm“.</li><li>Starte FernSeiten ab jetzt über das neue Symbol.</li></ol><p class="leise klein">Am besten vor der ersten Reise. Was du hier im Browser anlegst, taucht in der installierten App nicht auf.</p>` : `<p>Öffne das Menü deines Browsers und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>`}</section>`}
-<section class="stapel"><h2>Meine Reisen</h2>${reisen.length ? regal(reisen) : `<p class="leise">Noch keine Reise angelegt.</p>`}</section>
-<section class="band"><h2>Schon zurück?</h2><p>Mach aus deinen Fotos ein Reisetagebuch, auch für Reisen, die du nicht hier geplant hast.</p><div>${knopf("tagebuchNeu", "Tagebuch aus Fotos")}</div></section>
-${regelnStart()}
-<section class="stapel"><h2>Zu zweit planen</h2><p>Schick eine Reise aus der App per Nachricht. Wer sie bekommt, kopiert die ganze Nachricht und fügt sie hier ein.</p><div class="reihe">${knopf("einfuegen", "Reise einfügen")}${reisen.length ? knopf("sicherung", "Alle Reisen sichern") : ""}${knopf("sicherungLesen", "Sicherung einlesen")}</div><input type="file" id="sicherungsdatei" accept=".json,application/json" hidden></section>
-<p class="leise klein">Deine Reisen liegen nur auf diesem Gerät. Wird die App gelöscht, sind sie weg. Version ${VERSION}</p></div>`;
-}
 
 // ---------- Fragen ----------
 function frageSeite(r, n) {
   const [k, , frage, hilfe] = FRAGEN[n];
-  return `<div class="assistent">${appBild(k)}<div class="seite"><div class="fortschritt"><div><span>Frage ${n + 1} von ${FRAGEN.length}</span><button class="link" data-a="${r.fertig ? "ueberblick" : "heim"}">${r.fertig ? "Zum Überblick" : "Zur Startseite"}</button></div><div class="balken"><i style="width:${(n + 1) / FRAGEN.length * 100}%"></i></div></div><div class="frage"><div><h1>${frage}</h1><p class="leise">${hilfe}</p></div>${frageInhalt(r, k)}</div><div class="tasten">${knopf("frageZurueck", "Zurück", { aus: n === 0 })}${knopf("frageWeiter", n === FRAGEN.length - 1 ? "Überblick ansehen" : "Weiter", { klasse: "haupt" })}</div></div></div>`;
+  return `<div class="assistent">${appBild(k)}<div class="seite"><div class="fortschritt"><div><span>Frage ${n + 1} von ${FRAGEN.length}</span><button class="link" data-a="${r.fertig ? "ueberblick" : "heim"}">${r.fertig ? "Zum Überblick" : "Meine Reisen"}</button></div><div class="balken"><i style="width:${(n + 1) / FRAGEN.length * 100}%"></i></div></div><div class="frage"><div><h1>${frage}</h1><p class="leise">${hilfe}</p></div>${frageInhalt(r, k)}</div><div class="tasten">${knopf("frageZurueck", "Zurück", { aus: n === 0 })}${knopf("frageWeiter", n === FRAGEN.length - 1 ? "Überblick ansehen" : "Weiter", { klasse: "haupt" })}</div></div></div>`;
 }
 let laenderWort = "", kontinent = "";
 function laenderListe(r) {
@@ -291,10 +278,11 @@ ${notizen}<p class="leise klein">Richtwerte nach dem langjährigen Klima, das We
 
 // ---------- Reise ----------
 function reiseSeite(r) {
-  const f = titelFoto(r), varianten = reisen.filter(x => x.gruppe === r.gruppe).sort((a, b) => a.variante - b.variante);
-  return `${fotoFlaeche(f, motivVon(r), { klasse: "reisekopf", innen: `<div class="schleier"></div><div class="reihe" style="justify-content:space-between">${rund("heim", "zurueck", "Zur Startseite")}<div class="reihe">${rund("titelfoto", "foto", "Titelfoto ändern")}${rund("senden", "teilen", "Reise senden")}${rund("menue", "mehr", "Mehr")}</div></div><div><h1>${esc(reiseTitel(r))}</h1><p>${zeitraumText(r, true)}, ${dauerText(r)}</p></div>`, quelle: nachweis(f) })}
-<div class="reiterleiste"><nav class="reiter" data-roll="reiter" aria-label="Bereiche der Reise">${Object.entries(REITER).map(([k, t]) => `<button data-a="reiter" data-w="${k}" ${ort.reiter === k ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav></div>
-<div class="reiseinhalt">${varianten.length > 1 ? `<div class="reihe">${varianten.map(v => `<button class="kachel" data-a="oeffnen" data-w="${v.id}" aria-pressed="${v.id === r.id}">Variante ${buchstabe(v)}</button>`).join("")}<button class="link" data-a="vergleichen">Vergleichen</button></div>` : ""}${{ route: routeInhalt, verbindungen: verbindungenInhalt, kosten: kostenInhalt, vorher: vorherInhalt, buchen: buchenInhalt, unterwegs: unterwegsInhalt, kasse: kasseInhalt, tagebuch: tagebuchInhalt, magazin: magazinInhalt, experte: expertenInhalt, angaben: angabenInhalt }[ort.reiter](r)}</div>`;
+  const f = titelFoto(r), varianten = reisen.filter(x => x.gruppe === r.gruppe).sort((a, b) => a.variante - b.variante), ueber = ort.reiter in PHASEN, phase = phaseVon(r, ort.reiter), dort = bereiche(r, phase);
+  const inhalt = { route: routeInhalt, verbindungen: verbindungenInhalt, kosten: kostenInhalt, vorher: vorherInhalt, buchen: buchenInhalt, unterwegs: unterwegsInhalt, kasse: kasseInhalt, tagebuch: tagebuchInhalt, magazin: magazinInhalt, experte: expertenInhalt, angaben: angabenInhalt }[ort.reiter];
+  return `${fussnav("reisen")}${fotoFlaeche(f, motivVon(r), { klasse: `reisekopf ${ueber ? "gross" : ""}`, innen: `<div class="schleier"></div><div class="reihe" style="justify-content:space-between">${ueber ? rund("weg", "zurueck", "Meine Reisen", "reisen") : rund("uebersicht", "zurueck", `Übersicht ${PHASEN[phase]}`)}<div class="reihe">${rund("titelfoto", "foto", "Titelfoto ändern")}${rund("senden", "teilen", "Reise senden")}${rund("menue", "mehr", "Mehr")}</div></div><div><h1>${esc(reiseTitel(r))}</h1><p>${zeitraumText(r, true)}, ${dauerText(r)}</p></div>`, quelle: nachweis(f) })}
+${ueber ? `<nav class="phasen" aria-label="Abschnitte der Reise">${Object.entries(PHASEN).map(([k, t]) => `<button data-a="reiter" data-w="${k}" ${phase === k ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav>` : `<div class="reiterleiste"><nav class="reiter" data-roll="reiter" aria-label="${PHASEN[phase]}">${dort.map(k => `<button data-a="reiter" data-w="${k}" ${ort.reiter === k ? 'aria-current="page"' : ""}>${REITER[k]}</button>`).join("")}</nav></div>`}
+<div class="reiseinhalt">${varianten.length > 1 ? `<div class="reihe">${varianten.map(v => `<button class="kachel" data-a="oeffnen" data-w="${v.id}" aria-pressed="${v.id === r.id}">Variante ${buchstabe(v)}</button>`).join("")}<button class="link" data-a="vergleichen">Vergleichen</button></div>` : ""}${ueber ? phasenUebersicht(r, phase) : inhalt(r)}</div>`;
 }
 const checkListe = l => (l.length ? `<section class="stapel"><h2>Reise-Check</h2><div class="hinweise">${l.map(h => `<button class="${h.art}" data-a="hinweis" data-w="${h.ziel}">${ZEICHEN[h.art]}<span>${esc(h.text)}</span></button>`).join("")}</div></section>` : "");
 
@@ -398,7 +386,7 @@ function stationBlatt(r) {
   const o = ortVon(s.ortId);
   return blattForm(s.ort ? ortText(s) : `Station ${i + 1}`, `
 <div class="reihe" style="justify-content:space-between"><b class="${rest < 0 ? "fehler" : ""}">${rest > 0 ? `Noch ${naechteText(rest)} offen` : rest < 0 ? `${naechteText(-rest)} zu viel` : "Alle Nächte verplant"}</b><span class="leise">${verplant(r)} von ${r.naechte}</span></div>
-${s.ort ? `${fotoFlaeche(s.foto, motivVon(r, s), { stil: "height:230px;border-radius:6px", quelle: nachweis(s.foto) })}<div class="reihe">${knopf("stationsfoto", "Foto ändern")}</div>${o ? `<p>${esc(o.text)}</p>` : ""}` : ""}
+${s.ort ? `${fotoFlaeche(s.foto, motivVon(r, s), { stil: "height:230px;border-radius:14px", quelle: nachweis(s.foto) })}<div class="reihe">${knopf("stationsfoto", "Foto ändern")}</div>${o ? `<p>${esc(o.text)}</p>` : ""}` : ""}
 ${r.laender.length > 1 ? `<label class="feld"><span>Land</span><select id="stationsland" data-stationsland>${r.laender.map(c => `<option value="${c}" ${landVon(r, s) === c ? "selected" : ""}>${esc(landName(c))}</option>`).join("")}</select></label>` : ""}
 ${wahl}${liste}${textfeld(r, `s:${i}:ort`, alle.length ? "Oder eigener Ort" : "Ort", "z. B. Swakopmund")}
 ${zaehler(`s:${i}:naechte`, s.naechte, "Nächte an diesem Ort", 1, 180)}${rest > 0 && s.ort ? `<button class="link" data-a="restHier">Restliche ${naechteText(rest)} hier bleiben</button>` : ""}
@@ -614,10 +602,10 @@ const varianteSaeubern = n => Object.assign(n, { status: "", buchungen: {}, ausg
 const hier = () => reiseMit(ort.id);
 const fertigAendern = (r, neu = true) => { sichern(r); if (neu) zeigen(); };
 const aktionen = {
-  nichts() {}, blattZu, heim: () => gehe(""), ueberblick: () => gehe(`reise/${ort.id}/angaben`),
+  nichts() {}, blattZu, heim: () => gehe("reisen"), ueberblick: () => gehe(`reise/${ort.id}/angaben`),
   neu() { const r = neueReise(); reisen.push(r); sichern(r); laenderWort = kontinent = ""; gehe(`reise/${r.id}/frage/0`); },
-  oeffnen(id) { const r = reiseMit(id); gehe(r.fertig ? `reise/${id}/${ort.art === "reise" ? ort.reiter : statusVon(r) === "gebucht" && laeuftGerade(r) ? "unterwegs" : "route"}` : `reise/${id}/frage/${r.schritt}`); },
-  reiter(k) { gehe(`reise/${ort.id}/${k}`, true); },
+  oeffnen(id) { const r = reiseMit(id); gehe(r.fertig ? `reise/${id}/${ort.art === "reise" ? ort.reiter : statusVon(r) === "gebucht" && laeuftGerade(r) ? "unterwegs" : phaseZuerst(r)}` : `reise/${id}/frage/${r.schritt}`); },
+  reiter(k) { gehe(`reise/${ort.id}/${k}`, k in PHASEN || !(ort.reiter in PHASEN)); },
   frage(n) { laenderWort = kontinent = ""; gehe(`reise/${ort.id}/frage/${n}`); },
   hinweis(z) { const n = FRAGEN.findIndex(f => f[0] === z); n >= 0 ? aktionen.frage(n) : aktionen.reiter(z); },
   frageWeiter() { const r = hier(), n = ort.n + 1; if (n >= FRAGEN.length) { r.fertig = true; r.schritt = 0; sichern(r); gehe(`reise/${r.id}/route`); } else { if (!r.fertig) r.schritt = n; sichern(r); gehe(`reise/${r.id}/frage/${n}`); } },
@@ -748,7 +736,7 @@ const aktionen = {
   vergleichen() { blattAuf(() => vergleichBlatt(hier())); },
   varianteNeu() { const r = hier(), n = varianteSaeubern(klon(r)); n.id = neueId(); n.variante = freieVariante(r.gruppe); n.stationen.forEach(s => { const alt = s.id; s.id = neueId(); if (n.verbindungen) for (const w of n.verbindungen.wege) if (w.id === alt) w.id = s.id; }); reisen.push(n); sichern(n); if (blatt.open) blattZu(); gehe(`reise/${n.id}/${ort.reiter || "angaben"}`); melden(`Variante ${buchstabe(n)} angelegt.`); },
   varianteWeg() { const r = hier(); sicherFragen(`Variante ${buchstabe(r)} löschen?`, "Das lässt sich nicht rückgängig machen.", "Löschen", () => { reisen = reisen.filter(x => x.id !== r.id); sichern(); gehe(`reise/${reisen.find(x => x.gruppe === r.gruppe).id}/route`, true); }); },
-  reiseWeg() { const r = hier(); sicherFragen("Ganze Reise löschen?", "Alle Varianten verschwinden. Das lässt sich nicht rückgängig machen.", "Löschen", () => { reisen = reisen.filter(x => x.gruppe !== r.gruppe); sichern(); gehe("", true); }); },
+  reiseWeg() { const r = hier(); sicherFragen("Ganze Reise löschen?", "Alle Varianten verschwinden. Das lässt sich nicht rückgängig machen.", "Löschen", () => { reisen = reisen.filter(x => x.gruppe !== r.gruppe); sichern(); gehe("reisen", true); }); },
 
   async senden() {
     const r = hier(), eigene = [r.titelfoto, ...r.stationen.map(s => s.foto)].some(f => f && f.eigen) || nurTagebuch(r).fotos.length > 0;
@@ -767,7 +755,7 @@ const aktionen = {
   sicherungLesen() { $("#sicherungsdatei").click(); },
   async installieren() { if (installFrage) { installFrage.prompt(); await installFrage.userChoice; installFrage = null; zeigen(); } },
 };
-Object.assign(aktionen, begleiterAktionen, verbindungsAktionen, tagebuchAktionen);
+Object.assign(aktionen, begleiterAktionen, verbindungsAktionen, tagebuchAktionen, seitenAktionen);
 function einbauFertig(r) { reisen.push(r); sichern(); blattZu(); gehe(r.fertig ? `reise/${r.id}/route` : `reise/${r.id}/frage/${r.schritt}`); melden("Reise übernommen."); }
 
 document.addEventListener("click", e => {
