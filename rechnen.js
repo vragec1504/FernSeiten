@@ -9,7 +9,7 @@ const WAHL = {
   bahnKlasse: { zweite: "2. Klasse", erste: "1. Klasse" },
   unterwegs: { eigenes: "Eigenes Auto", mietwagen: "Mietwagen, ganze Reise", teilweise: "Mietwagen, zeitweise", fahrer: "Fahrer oder Guide", oeffentlich: "Bus, Bahn, Fähre", offen: "noch offen" },
   andereSeite: { ok: "kein Problem", ungern: "nur wenn nötig", nein: "ausgeschlossen" },
-  umstiege: { egal: "egal", direkt: "nur direkt", einer: "höchstens einer" },
+  umstiege: { einer: "nonstop, höchstens ein Stopp", direkt: "nur nonstop", egal: "Stopps egal" },
   flugklasse: { economy: "Economy", beinfreiheit: "Economy mit Beinfreiheit", premium: "Premium Economy", business: "Business" },
   tempo: { entspannt: "entspannt, wenige Orte", ausgewogen: "ausgewogen", aktiv: "viel sehen" },
   interessen: { strand: "Strand", natur: "Natur", wandern: "Wandern", tiere: "Tiere", kultur: "Kultur", staedte: "Städte", kulinarik: "Essen, Märkte", schnorcheln: "Schnorcheln", fotografie: "Fotografie", wellness: "Wellness" },
@@ -61,8 +61,8 @@ const startText = r => (anreiseArt(r) === "flug" ? r.abreiseort : r.start ? r.st
 function anreiseText(r) {
   const art = anreiseArt(r), ab = startText(r) ? ` ab ${startText(r)}` : "";
   if (art === "auto") return `Eigenes Auto${ab}, ${kmGenau(r) ? "" : "ca. "}${zahl(autoKm(r))} km einfach${r.hinNaechte || r.rueckNaechte ? `, Zwischenübernachtungen: hin ${r.hinNaechte}, zurück ${r.rueckNaechte}` : ""}`;
-  if (art === "bahn") return `Bahn${ab}, ${WAHL.bahnKlasse[r.bahnKlasse]}, Umstiege: ${WAHL.umstiege[r.umstiege]}`;
-  return `Flug${ab}, ${WAHL.flugklasse[r.flugklasse]}, Umstiege: ${WAHL.umstiege[r.umstiege]}`;
+  if (art === "bahn") return `Bahn${ab}, ${WAHL.bahnKlasse[r.bahnKlasse]}, ${umstiegText(r)}`;
+  return `Flug${ab}, ${WAHL.flugklasse[r.flugklasse]}, ${umstiegText(r)}`;
 }
 /** Räumt auf, was zur gewählten Anreise nicht passt. */
 function anreiseAufraeumen(r) {
@@ -92,7 +92,7 @@ function anreiseWaehlen(r, art) {
   anreiseNaechte(r);
 }
 /** Welche Kacheln einer Gruppe zur Reise passen. */
-const passendeWahl = (r, gruppe) => Object.entries(WAHL[gruppe]).filter(([k]) => (gruppe === "anreiseMit" ? k !== "bahn" || mitBahn(r) : (gruppe === "unterwegs" || gruppe === "weiter") && k === "eigenes" ? anreiseArt(r) === "auto" : true));
+const passendeWahl = (r, gruppe) => Object.entries(WAHL[gruppe]).filter(([k]) => (gruppe === "anreiseMit" ? k !== "bahn" || mitBahn(r) : (gruppe === "unterwegs" || gruppe === "weiter") && k === "eigenes" ? anreiseArt(r) === "auto" : true)).map(([k, t]) => [k, gruppe === "umstiege" ? umstiegText({ ...r, umstiege: k }) : t]);
 const postenName = (r, p) => (p === "flug" ? { flug: "Flüge", auto: "Anreise mit dem Auto", bahn: "Anreise mit der Bahn" }[anreiseArt(r)] : p === "auto" && eigenesVorOrt(r) ? "Auto vor Ort" : POSTEN[p]);
 
 // ---------- Grundlagen ----------
@@ -140,9 +140,9 @@ const LEERE_REISE = {
   budget: null, budgetArt: "gesamt", budgetMitFlug: true, waehrung: "EUR",
   unterkuenfte: [], standard: "gehoben", verpflegung: "egal", maxProNacht: null,
   unterwegs: "offen", andereSeite: "ok", automatik: false, maxFahrstunden: 4,
-  umstiege: "egal", flugklasse: "economy", tempo: "ausgewogen", interessen: [], regeln: [], eigeneRegeln: [],
+  umstiege: "einer", flugklasse: "economy", tempo: "ausgewogen", interessen: [], regeln: [], eigeneRegeln: [],
   stationen: [], eigeneBetraege: {}, bezahlt: [],
-  titelfoto: null, heftFuer: "", vorwort: "", heftKosten: true, heftBuero: true, heftBudget: true, heftVorher: true,
+  titelfoto: null, heftFuer: "", vorwort: "", heftKosten: true, heftBuero: true, heftBudget: true, heftVorher: true, heftWege: true, verbindungen: null,
   packFertig: [], packWeg: [], packEigene: [],
   status: "", regelStufen: {}, tacheles: null, buchungen: {}, buchEigene: [], kasseRahmen: null, kasseKurs: null, ausgaben: [],
 };
@@ -209,6 +209,8 @@ function reiseLesen(roh) {
   r.abreiseort = !start ? STANDARD_ABREISE : passt.length === 1 ? flughafenText(passt[0]) : r.abreiseort.trim();
   r.laender = r.laender.filter(c => c in RICHTWERTE);
   for (const k of ["anreiseMit", "bahnKlasse", "standard", "verpflegung", "unterwegs", "andereSeite", "umstiege", "flugklasse", "tempo", "budgetArt", "waehrung"]) r[k] = gueltig(k, r[k], LEERE_REISE[k]);
+  // Bis Version 2.1 stand hier ohne eigene Auswahl "egal". Gewünscht ist nonstop, höchstens ein Stopp.
+  if (roh.verbindungen === undefined && r.umstiege === "egal") r.umstiege = "einer";
   r.unterkuenfte = r.unterkuenfte.filter(k => k in WAHL.unterkunft);
   r.interessen = r.interessen.filter(k => k in WAHL.interessen);
   r.regeln = r.regeln.filter(k => k in WAHL.regeln);
@@ -264,6 +266,8 @@ function reiseLesen(roh) {
   });
   // Buchungen zu Stationen, die es nicht mehr gibt, fallen weg.
   const da = new Set(r.stationen.map(s => s.id));
+  r.verbindungen = verbindungenSaeubern(r.verbindungen);
+  if (r.verbindungen) r.verbindungen.wege = r.verbindungen.wege.filter(w => w.id === "start" || da.has(w.id));
   r.buchungen = Object.fromEntries(Object.entries(r.buchungen).filter(([k, b]) => /^[\w:-]{1,80}$/.test(k) && b && typeof b === "object" && (!/^(bett|weg):/.test(k) || da.has(k.split(":")[1]))).map(([k, b]) => [k, { ok: b.ok === true, nr: text(b.nr).slice(0, 80), stand: text(b.stand).slice(0, 400) }]));
   anreiseAufraeumen(r);
   return r;
@@ -452,15 +456,18 @@ const KM_VOR_ORT = 50, KM_AUSFLUG = 30; // Annahme: Kilometer am Tag mit dem eig
 const kmVorOrt = r => (!eigenTage(r) ? 0 : etappenKm(r) ? etappenKm(r) + KM_AUSFLUG * eigenTage(r) : KM_VOR_ORT * eigenTage(r));
 /** An- und Abreise für alle zusammen. */
 function anreisePreis(r) {
-  const art = anreiseArt(r);
+  const art = anreiseArt(r), wahl = anreiseWahl(r);
+  if (wahl && wahl.preis) return wahl.preis * personen(r);
   if (art === "auto") return (autoKm(r) + rueckKm(r)) * kmPreis(r) + (r.anreiseMaut || 0) / KURS[r.waehrung] + (r.hinNaechte + r.rueckNaechte) * bettPreis(r, "DE") * zimmer(r);
   if (art === "bahn") return luftlinie(r) * 2 * BAHN_KM * (r.bahnKlasse === "erste" ? 1.6 : 1) * koepfe(r, 0.5);
   return flugPreis(r) * koepfe(r, 0.8);
 }
 const fahrerTage = r => (r.stationen.length ? tageMit(r, s => s.weiter === "fahrer") : r.unterwegs === "fahrer" ? naechteJeLand(r) : []);
+const wegeVorschlag = r => ["start", ...buchEtappen(r).map(e => e.s.id)].reduce((n, id) => n + (wegKosten(r, id) || 0), 0);
 function wegePreis(r) {
   if (!r.stationen.length) return Math.max(r.laender.length - 1, 0) * 150 + (r.unterwegs === "oeffentlich" ? r.naechte / 3 * 25 : 0);
   return r.stationen.reduce((s, x, i) => {
+    if (OEFFENTLICH.has(x.weiter) && wegKosten(r, x.id)) return s; // Dafür gibt es einen Vorschlag mit Preis.
     if (x.weiter === "faehre") return s + 45;
     if (x.weiter === "oeffentlich") return s + 25;
     if (x.weiter !== "flug" || i === r.stationen.length - 1) return s; // Der letzte Flug ist der Rückflug.
@@ -475,7 +482,7 @@ function richtwertEuro(r, p) {
     case "essen": return summe(naechteJeLand(r), x => x.tage * essenPreis(r, x.land)) * koepfe(r, 0.5);
     case "auto": return summe(autoTage(r), x => x.tage * autoPreis(x.land)) * (r.standard === "luxus" ? 1.6 : 1) + kmVorOrt(r) * kmPreis(r);
     case "fahrer": return summe(fahrerTage(r), x => x.tage * fahrerPreis(x.land));
-    case "wege": return wegePreis(r) * koepfe(r, 0.8);
+    case "wege": return wegePreis(r) * koepfe(r, 0.8) + wegeVorschlag(r) * personen(r);
     case "erlebnis": return erlebnisPreis(r) * r.naechte * koepfe(r, 0.6);
     case "sonstiges": return 50 * personen(r);
     default: return 0;
@@ -512,14 +519,16 @@ function begruendung(r, p) {
   const g = e => geld(Math.round(e * KURS[r.waehrung]), r.waehrung), tage = l => summe(l, x => x.tage), nichts = "Nach deiner Route fällt hier nichts an.";
   const n = Math.max(tage(naechteJeLand(r)), 1);
   switch (p) {
-    case "flug": if (anreiseArt(r) === "auto") { const z = r.hinNaechte + r.rueckNaechte; return `Richtwert: ${zahl(autoKm(r) + rueckKm(r))} km hin und zurück bei ${r.verbrauch} Litern auf 100 km und ${SPRIT.toFixed(2).replace(".", ",")} € je Liter, das sind ca. ${g((autoKm(r) + rueckKm(r)) * kmPreis(r))} Sprit.${kmGenau(r) ? "" : " Die Strecke ist geschätzt."}${z ? ` Dazu ${z === 1 ? "eine Zwischenübernachtung" : `${z} Zwischenübernachtungen`}.` : ""} ${r.anreiseMaut ? "Maut und Fähre sind nach deiner Angabe drin." : "Maut, Vignetten und Fähre fehlen noch, trag sie bei der Anreise ein."}`; }
+    case "flug": if (anreiseWahl(r) && anreiseWahl(r).preis) { const w = anreiseWahl(r); return `Dein ausgesuchter Vorschlag: ${w.titel}, ca. ${g(w.preis)} pro Person hin und zurück, ${w.gefunden ? "gefunden" : "geschätzt"} am ${datum(r.verbindungen.stand, true)}. Trag nach dem Buchen den echten Preis ein.`; }
+      if (anreiseArt(r) === "auto") { const z = r.hinNaechte + r.rueckNaechte; return `Richtwert: ${zahl(autoKm(r) + rueckKm(r))} km hin und zurück bei ${r.verbrauch} Litern auf 100 km und ${SPRIT.toFixed(2).replace(".", ",")} € je Liter, das sind ca. ${g((autoKm(r) + rueckKm(r)) * kmPreis(r))} Sprit.${kmGenau(r) ? "" : " Die Strecke ist geschätzt."}${z ? ` Dazu ${z === 1 ? "eine Zwischenübernachtung" : `${z} Zwischenübernachtungen`}.` : ""} ${r.anreiseMaut ? "Maut und Fähre sind nach deiner Angabe drin." : "Maut, Vignetten und Fähre fehlen noch, trag sie bei der Anreise ein."}`; }
       if (anreiseArt(r) === "bahn") return `Richtwert: ca. ${g(anreisePreis(r) / Math.max(koepfe(r, 0.5), 0.5))} pro Erwachsenem hin und zurück, ${WAHL.bahnKlasse[r.bahnKlasse]}. Das ist sehr grob nach Entfernung ${r.start ? "ab deiner Startadresse" : "ab Frankfurt"} gerechnet, Bahnpreise schwanken stark.`;
       return `Richtwert: ca. ${g(flugPreis(r))} pro Erwachsenem hin und zurück, ${WAHL.flugklasse[r.flugklasse]}, geschätzt nach Entfernung ab Frankfurt.`;
     case "bett": return `Richtwert: im Schnitt ca. ${g(richtwertEuro(r, "bett") / zimmer(r) / n)} pro Zimmer und Nacht, ${zimmer(r)} Zimmer. Grundlage sind die amtlichen Auslandspauschalen 2026.`;
     case "essen": return `Richtwert: ca. ${g(richtwertEuro(r, "essen") / Math.max(koepfe(r, 0.5), 0.5) / n)} pro Erwachsenem und Tag. Grundlage sind die amtlichen Auslandspauschalen 2026.`;
     case "auto": { const t = tage(autoTage(r)), e = eigenTage(r), eigen = e ? `Eigenes Auto: ${zahl(Math.round(e))} Tage, ${etappenKm(r) ? `${zahl(etappenKm(r))} km zwischen den Stationen und angenommene ${KM_AUSFLUG} km am Tag für Ausflüge` : `angenommene ${KM_VOR_ORT} km am Tag`}, nur Sprit. Parken und Maut kommen extra.` : ""; return [t ? `Richtwert: ${zahl(Math.round(t))} Tage Mietwagen zu je ca. ${g((richtwertEuro(r, "auto") - kmVorOrt(r) * kmPreis(r)) / t)}, Vollkasko und Sprit eingerechnet.` : "", eigen].filter(Boolean).join(" ") || nichts; }
     case "fahrer": { const t = tage(fahrerTage(r)); return t ? `Richtwert: ${zahl(Math.round(t))} Tage zu je ca. ${g(richtwertEuro(r, "fahrer") / t)}. Das ist eine grobe Annahme, hol dir am besten ein Angebot.` : nichts; }
-    case "wege": return wegePreis(r) ? `Richtwert: ca. ${g(wegePreis(r))} pro Erwachsenem für alle Strecken der Route.` : nichts;
+    case "wege": if (wegeVorschlag(r)) return `Aus den Vorschlägen des Reiseexperten: ca. ${g(wegeVorschlag(r))} pro Person.${wegePreis(r) ? ` Für die übrigen Strecken als Richtwert ca. ${g(wegePreis(r))} pro Erwachsenem.` : ""}`;
+      return wegePreis(r) ? `Richtwert: ca. ${g(wegePreis(r))} pro Erwachsenem für alle Strecken der Route.` : nichts;
     case "erlebnis": return `Richtwert: ca. ${g(erlebnisPreis(r))} pro Erwachsenem und Tag, für ${r.naechte} Tage.`;
     case "sonstiges": return `Richtwert: pauschal ${g(50)} pro Person.`;
     default: return "8 Prozent auf alle Richtwerte. Je mehr echte Preise du einträgst, desto kleiner wird sie.";
@@ -578,6 +587,12 @@ function reiseCheck(r) {
     const fehlt = r.laender.filter(c => !r.stationen.some(s => landVon(r, s) === c));
     if (fehlt.length) dazu("tipp", "route", `Noch keine Station in: ${fehlt.map(landName).join(", ")}.`);
   }
+  if (r.laender.length && anreiseArt(r) === "flug" && r.hatDatum && ersterTag(r) >= heute() && !(r.buchungen.flug && r.buchungen.flug.ok)) {
+    if (!r.verbindungen) dazu("tipp", "verbindungen", "Der Termin steht. Lass dir jetzt Flüge mit Preisen vorschlagen.");
+    else if (r.verbindungen.basis !== verbindungsBasis(r)) dazu("warnung", "verbindungen", "Die Flugvorschläge passen nicht mehr zu deinen Angaben. Lass sie neu suchen.");
+    else if (!anreiseWahl(r) && r.verbindungen.anreise.length) dazu("tipp", "verbindungen", "Du hast noch keinen Flug ausgesucht.");
+  }
+  if (anreiseArt(r) === "flug" && anreiseWahl(r) && anreiseWahl(r).stopps.length > 1) dazu("warnung", "verbindungen", `Dein ausgesuchter Flug hat ${anreiseWahl(r).stopps.length} Stopps.`);
   if (r.hatDatum && r.laender.some(c => !EU.has(c))) {
     const tage = Math.round((new Date(abfahrt(r)) - new Date(heute())) / 864e5);
     if (tage >= 0 && tage < 30) dazu("warnung", "vorher", "Die Reise beginnt in weniger als 30 Tagen. Kläre die Impfungen sofort, auch kurz vorher lohnt sich die Beratung noch.");

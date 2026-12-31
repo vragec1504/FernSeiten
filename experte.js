@@ -3,7 +3,8 @@
 
 const CLAUDE = "https://claude.ai/new";
 const AUFGABEN = {
-  route: { titel: "Route mit Unterkünften", text: "Orte, Nächte und Etappen, dazu an jedem Ort zwei Unterkünfte zur Auswahl.", liest: true },
+  route: { titel: "Route komplett", text: "Orte und Nächte, zwei Unterkünfte je Ort, dazu Flüge und Verbindungen mit Kosten.", liest: true, suchen: 20 },
+  verbindungen: { titel: "Flüge und Verbindungen", text: "Flüge mit höchstens einem Stopp, dazu Bus, Bahn und Fähre: Anbieter, Preis und wo ihr am besten bucht.", liest: true, suchen: 15 },
   unterkunft: { titel: "Unterkünfte finden", text: "Zu jeder Station deiner Route zwei Häuser, die zu Stil und Budget passen.", liest: true, brauchtRoute: true },
   texte: { titel: "Magazintexte schreiben", text: "Ein Vorwort und zu jeder Station ein Artikel mit Tipps.", liest: true, brauchtRoute: true },
   packen: { titel: "Packliste ergänzen", text: "Der Experte schaut auf Klima und Jahreszeit und nennt, was auf deiner Liste noch fehlt.", liest: true },
@@ -49,10 +50,20 @@ function expertenFrage(r, aufgabe, eigene) {
 Das ist unsere Reise:\n\n${reiseBeschreibung(r)}\n\n`;
   if (aufgabe === "route") return kopf + `Aufgabe: Stelle eine Route zusammen, die genau ${naechteText(r.naechte)} füllt. Halte die festen Regeln und die Höchstfahrzeit ein, vermeide Zickzack und plane die letzte Nacht so, dass die Heimreise gut klappt.${anreiseArt(r) === "auto" ? " Wir kommen mit dem eigenen Auto. Nenne unter \"hinweise\" einen schönen Zwischenstopp auf dem Weg und was bei Maut, Vignetten, Umweltzonen und Fähren zu beachten ist." : anreiseArt(r) === "bahn" ? " Wir kommen mit der Bahn. Nenne unter \"hinweise\" eine sinnvolle Verbindung und wo ein Zwischenstopp lohnt." : ""} Nimm nur Orte, die es wirklich gibt. Passt etwas an unseren Angaben nicht zusammen, schreib es unter "hinweise". Schlage außerdem zu jeder Station genau zwei verschiedene Unterkünfte vor, die zu Standard, Budget und Regeln passen. Prüfe mit der Websuche, dass es sie gibt und dass sie geöffnet sind. Bist du dir bei einem Haus nicht sicher, lass es weg. Preise nur als grobe Angabe pro Zimmer und Nacht in Euro.
 
-${NUR_JSON}
-{"stationen":[{"ort":"Name des Orts","land":"Ländercode mit zwei Buchstaben, z. B. ${r.laender[0] || "NA"}","naechte":2,"breite":-22.56,"laenge":17.08,"weiter":"${anreiseArt(r) === "auto" ? "eigenes" : "mietwagen"}","fahrstunden":4.5,"warum":"ein kurzer Satz","unterkuenfte":[{"name":"Name des Hauses","warum":"ein kurzer Satz","preis":120},{"name":"Zweites Haus","warum":"ein kurzer Satz","preis":150}]}],"hinweise":["wichtiger Hinweis, z. B. Regenzeit oder früh buchen"]}
+Plane auch die Verbindungen. ${verbindungsAuftrag(r)}
 
-"weiter" sagt, wie es zur nächsten Station geht: ${anreiseArt(r) === "auto" ? "eigenes (unser Auto), " : ""}mietwagen, fahrer, flug, faehre oder oeffentlich. "fahrstunden" ist die reine Fahrzeit bis dorthin.`;
+${NUR_JSON}
+{"stationen":[{"ort":"Name des Orts","land":"Ländercode mit zwei Buchstaben, z. B. ${r.laender[0] || "NA"}","naechte":2,"breite":-22.56,"laenge":17.08,"weiter":"${anreiseArt(r) === "auto" ? "eigenes" : "mietwagen"}","fahrstunden":4.5,"warum":"ein kurzer Satz","unterkuenfte":[{"name":"Name des Hauses","warum":"ein kurzer Satz","preis":120},{"name":"Zweites Haus","warum":"ein kurzer Satz","preis":150}]}],"hinweise":["wichtiger Hinweis, z. B. Regenzeit oder früh buchen"],${VERBINDUNGS_FORM(r)}}
+
+"weiter" sagt, wie es zur nächsten Station geht: ${anreiseArt(r) === "auto" ? "eigenes (unser Auto), " : ""}mietwagen, fahrer, flug, faehre oder oeffentlich. "fahrstunden" ist die reine Fahrzeit bis dorthin. In "etappen" ist "station" die Nummer in deiner Liste, von der aus es weitergeht.`;
+  if (aufgabe === "verbindungen") return kopf + `Aufgabe: Finde die besten Flüge und Verbindungen für unsere Reise. ${verbindungsAuftrag(r)}
+
+${buchEtappen(r).length ? `Diese Etappen brauchen ein Ticket: ${buchEtappen(r).map(e => `Station ${e.i + 1}, ${etappenName(r, e)}, ${{ flug: "Flug", faehre: "Fähre", oeffentlich: "Bus oder Bahn" }[e.art]}${e.tag ? ` am ${datum(e.tag, true)}` : ""}`).join("; ")}.` : r.stationen.length ? "Zwischen unseren Stationen brauchen wir keine Tickets." : ""}
+
+${NUR_JSON}
+{${VERBINDUNGS_FORM(r)}}
+
+"station" ist die Nummer der Station oben, von der aus es weitergeht.`;
   if (aufgabe === "unterkunft") return kopf + `Aufgabe: Schlage zu jeder Station zwei Unterkünfte vor, die zu Standard, Budget und Regeln passen. Prüfe mit der Websuche, dass es sie gibt und dass sie geöffnet sind. Bist du dir bei einem Haus nicht sicher, lass es weg. Preise nur als grobe Angabe pro Zimmer und Nacht in Euro.
 
 ${NUR_JSON}
@@ -136,6 +147,7 @@ function routeAusAntwort(r, j) {
   const vorher = neu.stationen.map(s => s.halbeStunden);
   etappenSchaetzen(neu);
   neu.stationen.forEach((s, i) => { if (!s.halbeStunden && vorher[i] && i < neu.stationen.length - 1) { s.halbeStunden = vorher[i]; s.geschaetzt = true; } });
+  neu.verbindungen = verbindungenLesen(neu, j);
   return { reise: neu, warum, hinweise: (Array.isArray(j.hinweise) ? j.hinweise : []).map(h => satz(h, 300)).filter(Boolean).slice(0, 8) };
 }
 
@@ -183,13 +195,13 @@ function apiFehler(status, meldung = "") {
 }
 
 /** Eine Runde mit Claude. Baut die Antwort aus dem Datenstrom wieder zusammen, damit eine Pause unverändert fortgesetzt werden kann. */
-async function claudeRunde(nachrichten, signal, beiSchritt) {
+async function claudeRunde(nachrichten, signal, beiSchritt, suchen = 12) {
   let antwort;
   try {
     antwort = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", signal,
       headers: { "content-type": "application/json", "x-api-key": schluessel(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-      body: JSON.stringify({ model: MODELL, max_tokens: 32000, stream: true, messages: nachrichten, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 12, user_location: { type: "approximate", country: "DE", timezone: "Europe/Berlin" } }] }),
+      body: JSON.stringify({ model: MODELL, max_tokens: 32000, stream: true, messages: nachrichten, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: suchen, user_location: { type: "approximate", country: "DE", timezone: "Europe/Berlin" } }] }),
     });
   } catch (f) { if (f.name === "AbortError") throw f; throw new Error("Keine Verbindung zu Claude. Prüfe dein Internet."); }
   if (!antwort.ok) { let m = ""; try { m = (await antwort.json()).error.message; } catch {} throw new Error(apiFehler(antwort.status, m)); }
@@ -226,11 +238,11 @@ async function claudeRunde(nachrichten, signal, beiSchritt) {
   return { teile: teile.filter(Boolean), grund, verbrauch };
 }
 /** Stellt eine Frage und liefert den Text der fertigen Antwort. beiKosten bekommt den Betrag jeder Runde, auch wenn danach etwas schiefgeht. */
-async function claudeFragen(frage, { signal, beiSchritt, beiKosten }) {
+async function claudeFragen(frage, { signal, beiSchritt, beiKosten, suchen }) {
   const nachrichten = [{ role: "user", content: frage }];
   let alle = [];
   for (let runde = 0; runde < 5; runde++) {
-    const a = await claudeRunde(nachrichten, signal, beiSchritt);
+    const a = await claudeRunde(nachrichten, signal, beiSchritt, suchen);
     beiKosten(kostenVon(a.verbrauch));
     alle = alle.concat(a.teile);
     if (a.grund === "pause_turn") { nachrichten.length = 1; nachrichten.push({ role: "assistant", content: alle }); continue; }

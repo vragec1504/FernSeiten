@@ -79,7 +79,7 @@ function heftSeiten(r) {
 
   dazu(fotoFlaeche(titelfoto, motiv, { stil: "inset:0", innen: `<div class="schleier"></div>`, quelle: "" }) + `<div class="b-titel"><div class="marke">FernSeiten</div><div style="display:flex;justify-content:space-between;font-weight:600;font-size:17px;margin-top:8px"><span>${heftName(r) ? "Die Ausgabe für " + esc(heftName(r)) : ""}</span><span>${r.hatDatum ? monat(abfahrt(r)) : besteZeit(r) || r.wunschmonat ? offenerTermin(r, true) : ""}</span></div><div style="flex:1"></div><h1 style="font-size:${reiseTitel(r).length > 26 ? 58 : reiseTitel(r).length > 13 ? 76 : 104}px">${esc(reiseTitel(r))}</h1><p style="font:500 24px/1.3 var(--serif);margin-top:12px">${dauerText(r)}${r.stationen.length ? `, ${mehr(r.stationen.length, "Station", "Stationen")}` : ""}</p>${teaser.length ? `<div class="b-teaser">${teaser.map(s => `<div><b>${esc(ortsName(s))}</b>${esc(ortVon(s.ortId).text)}</div>`).join("")}</div>` : ""}</div>${quelleHeft(titelfoto)}`);
   const inhaltStelle = seiten.length;
-  const zeilen = r.stationen.length + (r.stationen.length ? 1 : 0) + (r.vorwort ? 1 : 0) + (r.heftKosten && r.laender.length ? 1 : 0) + (r.heftBuero ? 1 : 0) + (r.heftVorher && r.laender.length ? 2 : 0);
+  const zeilen = r.stationen.length + (r.stationen.length ? 1 : 0) + (r.vorwort ? 1 : 0) + (heftWegeDa(r) ? 1 : 0) + (r.heftKosten && r.laender.length ? 1 : 0) + (r.heftBuero ? 1 : 0) + (r.heftVorher && r.laender.length ? 2 : 0);
   const jeSeite = 13, inhaltSeiten = Math.max(1, Math.ceil(zeilen / jeSeite));
   for (let i = 0; i < inhaltSeiten; i++) seiten.push("");
 
@@ -92,6 +92,8 @@ function heftSeiten(r) {
       dazu(`<div class="b-innen"><h2>${von ? "Die Route, weiter" : "Die Route"}</h2>${von ? "" : `<div class="b-zahlen"><div><b>${reisetage(r)}</b>Reisetage</div><div><b>${r.naechte}</b>Nächte vor Ort</div><div><b>${r.stationen.length}</b>${r.stationen.length === 1 ? "Station" : "Stationen"}</div></div>${plan}${plan ? `<p class="grau" style="font-size:13px;margin-top:7px">${strecke(r) ? `Hin ${zahl(strecke(r).hinKm)} km, ${etappenKm(r) ? `zwischen den Stationen ${zahl(etappenKm(r))} km, ` : ""}zurück ${zahl(strecke(r).rueckKm)} km. Streckendaten © OpenStreetMap-Mitwirkende.` : "Lageskizze nach Koordinaten, Verbindungen als gerade Linien."}</p>` : ""}`}<div class="b-orte">${teil.map((s, k) => `<div><b>${von + k + 1}</b><div><strong>${esc(ortText(s))}</strong><span>${tageText(r, von + k)}, ${naechteText(s.naechte)}</span></div></div>`).join("")}</div></div>`, von ? "" : "Die Route", "Alle Stationen auf einen Blick");
     }
   }
+
+  if (heftWegeDa(r)) for (const s of heftWege(r)) dazu(...s);
 
   r.stationen.forEach((s, i) => {
     const o = ortVon(s.ortId), lead = o ? o.text : "";
@@ -131,7 +133,7 @@ function heftSeiten(r) {
       ["Reisende", gruppenText(r)],
       ["Zeitraum", `${zeitraumText(r)}${r.hatDatum && r.flexTage ? `, ± ${mehr(r.flexTage, "Tag", "Tage")}` : ""}, ${naechteText(r.naechte)} vor Ort`],
       ["Reiseziel", r.laender.map(landName).join(", ") + (r.region ? `, ${r.region}` : "")],
-      ["Anreise", anreiseText(r)],
+      ["Anreise", anreiseText(r) + (anreiseWahl(r) ? `. Wunsch: ${anreiseWahl(r).titel}` : "")],
       ["Unterkunft", `${r.unterkuenfte.map(k => WAHL.unterkunft[k]).join(", ")}${r.unterkuenfte.length ? "; " : ""}${WAHL.standard[r.standard]}, Verpflegung: ${WAHL.verpflegung[r.verpflegung]}${r.maxProNacht ? `, höchstens ${geld(r.maxProNacht, r.waehrung)} pro Zimmer und Nacht` : ""}`],
       ["Vor Ort", `${WAHL.unterwegs[r.unterwegs]}${jemandFaehrt(r) ? `${r.automatik ? " mit Automatik" : ""}, höchstens ${r.maxFahrstunden} Std. am Tag${seite}` : ""}`],
       r.heftBudget && budgetGesamt(r) && ["Budget", `${geld(budgetGesamt(r), r.waehrung)} für alle, Anreise ${r.budgetMitFlug ? "enthalten" : "kommt extra"}`],
