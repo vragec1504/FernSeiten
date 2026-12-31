@@ -77,7 +77,7 @@ function heftSeiten(r) {
   const titelfoto = r.titelfoto || (r.stationen.find(s => s.foto) || {}).foto || null, motiv = motivVon(r);
   const teaser = r.stationen.filter((s, i, l) => ortVon(s.ortId) && l.findIndex(x => x.ortId === s.ortId) === i && !ortVon(s.ortId).tor).slice(0, 3);
 
-  dazu(fotoFlaeche(titelfoto, motiv, { stil: "inset:0", innen: `<div class="schleier"></div>`, quelle: "" }) + `<div class="b-titel"><div class="marke">FernSeiten</div><div style="display:flex;justify-content:space-between;font-weight:600;font-size:17px;margin-top:8px"><span>${r.heftFuer.trim() ? "Die Ausgabe für " + esc(r.heftFuer) : ""}</span><span>${r.hatDatum ? monat(abfahrt(r)) : besteZeit(r) || r.wunschmonat ? offenerTermin(r, true) : ""}</span></div><div style="flex:1"></div><h1 style="font-size:${reiseTitel(r).length > 26 ? 58 : reiseTitel(r).length > 13 ? 76 : 104}px">${esc(reiseTitel(r))}</h1><p style="font:500 24px/1.3 var(--serif);margin-top:12px">${dauerText(r)}${r.stationen.length ? `, ${mehr(r.stationen.length, "Station", "Stationen")}` : ""}</p>${teaser.length ? `<div class="b-teaser">${teaser.map(s => `<div><b>${esc(ortsName(s))}</b>${esc(ortVon(s.ortId).text)}</div>`).join("")}</div>` : ""}</div>${quelleHeft(titelfoto)}`);
+  dazu(fotoFlaeche(titelfoto, motiv, { stil: "inset:0", innen: `<div class="schleier"></div>`, quelle: "" }) + `<div class="b-titel"><div class="marke">FernSeiten</div><div style="display:flex;justify-content:space-between;font-weight:600;font-size:17px;margin-top:8px"><span>${heftName(r) ? "Die Ausgabe für " + esc(heftName(r)) : ""}</span><span>${r.hatDatum ? monat(abfahrt(r)) : besteZeit(r) || r.wunschmonat ? offenerTermin(r, true) : ""}</span></div><div style="flex:1"></div><h1 style="font-size:${reiseTitel(r).length > 26 ? 58 : reiseTitel(r).length > 13 ? 76 : 104}px">${esc(reiseTitel(r))}</h1><p style="font:500 24px/1.3 var(--serif);margin-top:12px">${dauerText(r)}${r.stationen.length ? `, ${mehr(r.stationen.length, "Station", "Stationen")}` : ""}</p>${teaser.length ? `<div class="b-teaser">${teaser.map(s => `<div><b>${esc(ortsName(s))}</b>${esc(ortVon(s.ortId).text)}</div>`).join("")}</div>` : ""}</div>${quelleHeft(titelfoto)}`);
   const inhaltStelle = seiten.length;
   const zeilen = r.stationen.length + (r.stationen.length ? 1 : 0) + (r.vorwort ? 1 : 0) + (r.heftKosten && r.laender.length ? 1 : 0) + (r.heftBuero ? 1 : 0) + (r.heftVorher && r.laender.length ? 2 : 0);
   const jeSeite = 13, inhaltSeiten = Math.max(1, Math.ceil(zeilen / jeSeite));
@@ -126,9 +126,9 @@ function heftSeiten(r) {
   }
 
   if (r.heftBuero) {
-    const alter = r.reisende.map(p => p.alter).filter(a => a !== null), seite = fahrLaender(r).some(c => LINKSVERKEHR.has(c)) ? ", Linksverkehr" : "";
+    const seite = fahrLaender(r).some(c => LINKSVERKEHR.has(c)) ? ", Linksverkehr" : "";
     const a = [
-      ["Reisende", mehr(personen(r), "Person", "Personen") + (alter.length ? `, Alter: ${alter.join(", ")}` : "")],
+      ["Reisende", gruppenText(r)],
       ["Zeitraum", `${zeitraumText(r)}${r.hatDatum && r.flexTage ? `, ± ${mehr(r.flexTage, "Tag", "Tage")}` : ""}, ${naechteText(r.naechte)} vor Ort`],
       ["Reiseziel", r.laender.map(landName).join(", ") + (r.region ? `, ${r.region}` : "")],
       ["Anreise", anreiseText(r)],
@@ -148,7 +148,7 @@ function heftSeiten(r) {
   // Rückseite mit allen Bildnachweisen, wie es die Lizenzen verlangen.
   const fotos = [titelfoto, ...r.stationen.map(s => s.foto)].filter((f, i, l) => f && !f.eigen && l.findIndex(x => x && x.url === f.url) === i);
   const letztes = [...r.stationen].reverse().map(s => s.foto).find(Boolean) || titelfoto;
-  dazu(fotoFlaeche(letztes, motiv, { stil: "inset:0", innen: `<div style="position:absolute;inset:0;background:#003d45c7"></div>` }) + `<div class="b-ende"><div style="font:800 64px/1 var(--serif);letter-spacing:-.03em">FernSeiten</div><p style="font:600 25px/1.3 var(--serif);margin-top:12px">Gute Reise${r.heftFuer.trim() ? ", " + esc(r.heftFuer) : ""}!</p><div style="flex:1"></div>${fotos.length ? `<div style="font-size:${fotos.length > 14 ? 9.5 : 11.5}px;line-height:1.45"><b>Fotos über Wikimedia Commons, auf Seitenformat beschnitten:</b> ${fotos.map(f => `„${esc(f.titel.slice(0, 90))}“ von ${esc(f.urheber.slice(0, 70))}${f.lizenz ? ` (${esc(f.lizenz)}${f.lizenzUrl ? `, ${esc(f.lizenzUrl.replace(/^https?:\/\//, ""))}` : ""})` : ""}`).join("; ")}.</div>` : ""}<p style="font-size:12.5px;margin-top:14px">Preise und Fahrzeiten sind Schätzungen, sofern nicht anders angegeben. Stand: ${datum(heute(), true)}</p></div>`);
+  dazu(fotoFlaeche(letztes, motiv, { stil: "inset:0", innen: `<div style="position:absolute;inset:0;background:#003d45c7"></div>` }) + `<div class="b-ende"><div style="font:800 64px/1 var(--serif);letter-spacing:-.03em">FernSeiten</div><p style="font:600 25px/1.3 var(--serif);margin-top:12px">Gute Reise${heftName(r) ? ", " + esc(heftName(r)) : ""}!</p><div style="flex:1"></div>${fotos.length ? `<div style="font-size:${fotos.length > 14 ? 9.5 : 11.5}px;line-height:1.45"><b>Fotos über Wikimedia Commons, auf Seitenformat beschnitten:</b> ${fotos.map(f => `„${esc(f.titel.slice(0, 90))}“ von ${esc(f.urheber.slice(0, 70))}${f.lizenz ? ` (${esc(f.lizenz)}${f.lizenzUrl ? `, ${esc(f.lizenzUrl.replace(/^https?:\/\//, ""))}` : ""})` : ""}`).join("; ")}.</div>` : ""}<p style="font-size:12.5px;margin-top:14px">Preise und Fahrzeiten sind Schätzungen, sofern nicht anders angegeben. Stand: ${datum(heute(), true)}</p></div>`);
 
   for (let i = 0; i < inhaltSeiten; i++) {
     const teil = inhalt.slice(i * jeSeite, (i + 1) * jeSeite), eng = teil.length > 11;

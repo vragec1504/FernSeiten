@@ -1,6 +1,6 @@
 // Oberfläche der App: Startseite, Fragen, Reise, Reiseexperte und Fotos.
 "use strict";
-const VERSION = "1.8";
+const VERSION = "1.9";
 
 const ZEICHEN = Object.fromEntries(Object.entries({
   zurueck: '<path d="M15 5l-7 7 7 7"/>', hoch: '<path d="M6 15l6-6 6 6"/>', runter: '<path d="M6 9l6 6 6-6"/>', weg: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -10,9 +10,9 @@ const ZEICHEN = Object.fromEntries(Object.entries({
 }).map(([k, v]) => [k, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${v}</svg>`]));
 
 const FRAGEN = [
+  ["reisende", "Name und Reisende", "Wie heißt eure Reise, und wer kommt mit?", "Der Name kann offen bleiben, dann heißt die Reise wie das Ziel."],
   ["ziel", "Start und Ziel", "Wohin soll es gehen?", "Wähle erst den Kontinent, dann das Land. Auch mehrere Länder sind möglich."],
-  ["zeit", "Reisezeit", "Wann und wie lange?", "Ein ungefährer Wert reicht, der Termin kann offen bleiben."],
-  ["reisende", "Reisende", "Wer reist mit?", "Das Alter zählt bei Mietwagen, Kindersitz und Familienzimmern."],
+  ["zeit", "Reisezeit", "Wann und wie lange?", "Der Termin kann offen bleiben, dann plant die App mit der besten Reisezeit."],
   ["budget", "Budget", "Was darf die Reise kosten?", "Noch unsicher? Lass das Feld leer und trag es später nach."],
   ["bett", "Übernachten", "Wie möchtest du übernachten?", "Wähle alles, was infrage kommt."],
   ["unterwegs", "Unterwegs vor Ort", "Wie bist du vor Ort unterwegs?", "Bei Mietwagen prüft die App den Links- und Rechtsverkehr am Ziel."],
@@ -20,6 +20,7 @@ const FRAGEN = [
   ["stil", "Interessen und Tempo", "Was willst du erleben?", "Wähle so viel, wie du magst."],
   ["regeln", "Reiseregeln", "Was muss auf jeden Fall passen?", "Wähle deine festen Regeln oder schreib eigene dazu."],
 ];
+const ZIEL_FRAGE = String(FRAGEN.findIndex(f => f[0] === "ziel"));
 const REITER = { route: "Route", kosten: "Kosten", vorher: "Vorher", magazin: "Magazin", experte: "Experte", angaben: "Angaben" };
 
 // ---------- Speicher ----------
@@ -114,6 +115,7 @@ const schalter = (r, feld, name) => `<label class="schalter"><span>${name}</span
 function holen(r, feld) {
   if (feld.startsWith("s:")) { const [, i, k] = feld.split(":"); return r.stationen[i] && r.stationen[i][k]; }
   if (feld.startsWith("p:")) return r.reisende[feld.split(":")[1]].alter;
+  if (feld.startsWith("n:")) return r.reisende[feld.split(":")[1]].name;
   if (feld.startsWith("b:")) return r.eigeneBetraege[feld.slice(2)];
   return r[feld];
 }
@@ -128,7 +130,8 @@ function ablegen(r, feld, wert) {
     if (k === "weiter") { if (s.geschaetzt || !["eigenes", "mietwagen", "fahrer", "offen"].includes(wert)) dauerLoeschen(s); etappenSchaetzen(r); }
     if (k === "halbeStunden") s.geschaetzt = false;
     if (k === "land") { s.ortId = ""; s.ort = ""; s.foto = null; etappenSchaetzen(r); }
-  } else if (feld.startsWith("p:")) r.reisende[feld.split(":")[1]].alter = wert === null ? null : Math.min(wert, 120);
+  } else if (feld.startsWith("n:")) r.reisende[feld.split(":")[1]].name = wert.slice(0, 40);
+  else if (feld.startsWith("p:")) r.reisende[feld.split(":")[1]].alter = wert === null ? null : Math.min(wert, 120);
   else if (feld.startsWith("b:")) { const k = feld.slice(2); if (wert === null) { delete r.eigeneBetraege[k]; r.bezahlt = r.bezahlt.filter(x => x !== k); } else r.eigeneBetraege[k] = wert; }
   else if (feld === "anreiseMit") anreiseWaehlen(r, wert);
   else r[feld] = wert;
@@ -180,11 +183,21 @@ function zielAuswahl(r) {
   return `<div class="gruppe" id="zielauswahl"><span class="marke">${k ? "Welches Land?" : r.laender.length ? "Reiseziel" : "Welcher Kontinent?"}</span>${gewaehlt}${warnKasten(r.laender)}${kopf}<input type="search" id="laendersuche" placeholder="${suche}" value="${esc(laenderWort)}" aria-label="${suche}" autocomplete="off"><div class="laenderliste" id="laenderliste" data-roll="laender-${kontinent}">${laenderListe(r)}</div>${warnFuss()}</div>`;
 }
 
+/** Erste Frage: Name der Reise und Reisegruppe, die sich als Standard merken lässt. */
+function reisendeInhalt(r) {
+  const std = standardReisende(), gleich = std && gleicheGruppe(std, r.reisende), wer = std && (namenText(std) || mehr(std.length, "Person", "Personen"));
+  return `${textfeld(r, "name", "Name der Reise", "z. B. Winterflucht")}
+${zaehler("personen", r.reisende.length, "Wie viele reisen mit?", 1, 12)}
+<div class="gruppe"><span class="marke">Wer reist mit?</span>${r.reisende.map((p, i) => `<div class="person">${textfeld(r, `n:${i}`, `Person ${i + 1}`, "Name")}${textfeld(r, `p:${i}`, "Alter", "Jahre", { art: "zahl" })}${r.reisende.length > 1 ? rund("personWeg", "weg", `${p.name || `Person ${i + 1}`} entfernen`, i) : ""}</div>`).join("")}<p class="leise klein">Das Alter zählt bei Mietwagen, Kindersitz und Impfungen. Beides kann leer bleiben.</p></div>
+<div class="band">${gleich ? `<p><b>Das ist dein Standard.</b> Jede neue Reise startet mit dieser Gruppe.</p><div><button class="link" data-a="standardWeg">Standard löschen</button></div>`
+    : `<p>${std ? `Dein Standard ist: <b>${esc(wer)}</b>.` : "Reist ihr meistens in dieser Runde? Dann ist sie bei jeder neuen Reise schon ausgefüllt."}</p><div class="reihe">${std ? knopf("standardNehmen", "Standard einsetzen") : ""}${knopf("standardMerken", std ? "Als neuen Standard merken" : "Als Standard merken")}</div>`}</div>`;
+}
+
 function frageInhalt(r, k) {
   switch (k) {
-    case "ziel": return `${zielAuswahl(r)}${textfeld(r, "region", "Region oder Insel", "z. B. Norden, Küste, Hochland")}${mitAuto(r) ? kacheln(r, "anreiseMit", "anreiseMit", "Wie reist ihr an?") : ""}${anreiseArt(r) !== "flug" ? startKnopf(r) : `<div class="feld"><span id="abflugname">Abreiseort</span><button class="kachel" id="abflug" data-a="abflug" aria-labelledby="abflugname abflug" aria-haspopup="dialog" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${esc(r.abreiseort)}</span><span style="width:20px;height:20px;flex:none;color:var(--zeichen)">${ZEICHEN.runter}</span></button></div>`}${textfeld(r, "name", "Name der Reise", "z. B. Winterflucht")}`;
+    case "ziel": return `${zielAuswahl(r)}${textfeld(r, "region", "Region oder Insel", "z. B. Norden, Küste, Hochland")}${mitAuto(r) ? kacheln(r, "anreiseMit", "anreiseMit", "Wie reist ihr an?") : ""}${anreiseArt(r) !== "flug" ? startKnopf(r) : `<div class="feld"><span id="abflugname">Abreiseort</span><button class="kachel" id="abflug" data-a="abflug" aria-labelledby="abflugname abflug" aria-haspopup="dialog" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${esc(r.abreiseort)}</span><span style="width:20px;height:20px;flex:none;color:var(--zeichen)">${ZEICHEN.runter}</span></button></div>`}`;
     case "zeit": return zeitInhalt(r);
-    case "reisende": return `<div class="stapel">${r.reisende.map((p, i) => `<div class="reihe" style="flex-wrap:nowrap;align-items:end"><div class="fuell">${textfeld(r, `p:${i}`, `Person ${i + 1}, Alter`, "Jahre", { art: "zahl" })}</div>${r.reisende.length > 1 ? rund("personWeg", "weg", `Person ${i + 1} entfernen`, i) : ""}</div>`).join("")}${r.reisende.length < 12 ? `<div>${knopf("personDazu", "Person hinzufügen")}</div>` : ""}</div>`;
+    case "reisende": return reisendeInhalt(r);
     case "budget": return `${textfeld(r, "budget", "Betrag", "z. B. 6000", { art: "zahl" })}${kacheln(r, "budgetArt", "budgetArt", "Gilt für")}${schalter(r, "budgetMitFlug", "Anreise ist enthalten")}${kacheln(r, "waehrung", "waehrung", "Währung")}`;
     case "bett": return `${kacheln(r, "unterkuenfte", "unterkunft", "Art der Unterkunft")}${kacheln(r, "standard", "standard", "Standard")}${kacheln(r, "verpflegung", "verpflegung", "Verpflegung")}${textfeld(r, "maxProNacht", "Höchstpreis pro Zimmer und Nacht", "keine Grenze", { art: "zahl" })}`;
     case "unterwegs": return `${kacheln(r, "unterwegs", "unterwegs", "Fortbewegung")}${willFahren(r) ? `${r.laender.some(c => LINKSVERKEHR.has(c)) || !r.laender.length ? kacheln(r, "andereSeite", "andereSeite", "Linksverkehr ist für mich") : ""}${zaehler("maxFahrstunden", r.maxFahrstunden, "Höchstens am Tag fahren", 1, 12, `${r.maxFahrstunden} Std.`)}${willMieten(r) ? schalter(r, "automatik", "Nur mit Automatik") : ""}` : ""}${r.laender.length ? `<p class="leise">${r.laender.map(c => `${esc(landName(c))}: ${LINKSVERKEHR.has(c) ? "Linksverkehr" : "Rechtsverkehr"}`).join(" · ")}</p>` : ""}`;
@@ -249,10 +262,10 @@ function abflugBlatt(r) {
 function zeitInhalt(r) {
   const tage = reisetage(r), an = anreiseArt(r) === "auto" ? ["in einem Rutsch", "mit einer Zwischenübernachtung", "mit zwei Zwischenübernachtungen"] : ["Ankunft am selben Tag", "Ankunft am nächsten Tag", "Ankunft zwei Tage später"];
   const wann = (feld, name) => `<label class="feld"><span>${name}</span><select id="w-${feld}" data-flug="${feld}">${an.map((t, i) => `<option value="${i}" ${r[feld] === i ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
-  return `<fieldset class="gruppe"><legend class="marke" style="margin-bottom:10px">Zählen An- und Abreise zu deiner Reisedauer?</legend><div class="kacheln"><button class="kachel" data-a="anreiseZaehlt" data-w="1" aria-pressed="${r.mitAnreise}">Ja, der Weg zählt mit</button><button class="kachel" data-a="anreiseZaehlt" data-w="0" aria-pressed="${!r.mitAnreise}">Nein, nur Nächte vor Ort</button></div></fieldset>
+  return `<section class="stapel" style="gap:22px"><h2>Wann?</h2>${schalter(r, "hatDatum", "Termin steht schon fest")}${r.hatDatum ? `<label class="feld"><span>${r.mitAnreise ? "Abreise zu Hause" : "Erste Nacht vor Ort"}</span><input type="date" id="datum" data-datum value="${r.mitAnreise ? abfahrt(r) : r.ankunft}"></label><p class="leise">${r.mitAnreise ? `Wieder zu Hause am ${datum(heimkehr(r), true)}. Vor Ort vom ${datum(r.ankunft)} bis ${datum(abreiseVorOrt(r), true)}.` : `Letzter Tag vor Ort: ${datum(abreiseVorOrt(r), true)}.`}</p>${zaehler("flexTage", r.flexTage, "Flexibel", 0, 14, r.flexTage ? `± ${mehr(r.flexTage, "Tag", "Tage")}` : "fest")}` : zeitKasten(r)}</section>
+<section class="stapel" style="gap:22px"><h2>Wie lange?</h2><fieldset class="gruppe"><legend class="marke" style="margin-bottom:10px">Zählen An- und Abreise zu deiner Reisedauer?</legend><div class="kacheln"><button class="kachel" data-a="anreiseZaehlt" data-w="1" aria-pressed="${r.mitAnreise}">Ja, der Weg zählt mit</button><button class="kachel" data-a="anreiseZaehlt" data-w="0" aria-pressed="${!r.mitAnreise}">Nein, nur Nächte vor Ort</button></div></fieldset>
 ${r.mitAnreise ? zaehler("reisetage", tage, "Reisetage, Haustür zu Haustür", minReisetage(r), 180) + `<div class="kacheln" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${wann("hinNaechte", "Hinreise")}${wann("rueckNaechte", "Rückreise")}</div>` : zaehler("naechte", r.naechte, "Nächte vor Ort", 1, 180)}
-<div class="grosszahl"><b>${r.naechte}</b><span>${r.naechte === 1 ? "Nacht" : "Nächte"} vor Ort${r.mitAnreise ? `, ${tage} Reisetage mit An- und Abreise` : ""}</span></div>
-${schalter(r, "hatDatum", "Termin steht schon fest")}${r.hatDatum ? `<label class="feld"><span>${r.mitAnreise ? "Abreise zu Hause" : "Erste Nacht vor Ort"}</span><input type="date" id="datum" data-datum value="${r.mitAnreise ? abfahrt(r) : r.ankunft}"></label><p class="leise">${r.mitAnreise ? `Wieder zu Hause am ${datum(heimkehr(r), true)}. Vor Ort vom ${datum(r.ankunft)} bis ${datum(abreiseVorOrt(r), true)}.` : `Letzter Tag vor Ort: ${datum(abreiseVorOrt(r), true)}.`}</p>${zaehler("flexTage", r.flexTage, "Flexibel", 0, 14, r.flexTage ? `± ${mehr(r.flexTage, "Tag", "Tage")}` : "fest")}` : zeitKasten(r)}`;
+<div class="grosszahl"><b>${r.naechte}</b><span>${r.naechte === 1 ? "Nacht" : "Nächte"} vor Ort${r.mitAnreise ? `, ${tage} Reisetage mit An- und Abreise` : ""}</span></div></section>`;
 }
 /** Beste Reisezeit mit zwölf Monaten zum Antippen, solange kein Termin feststeht. */
 function zeitKasten(r) {
@@ -288,7 +301,7 @@ ${r.stationen.length < 30 ? knopf("stationNeu", "Station hinzufügen", { klasse:
 
 let postenAuf = "";
 function kostenInhalt(r) {
-  if (!r.laender.length) return `<p>Wähle zuerst ein Reiseziel, dann rechnet die App die Kosten grob aus.</p><div>${knopf("frage", "Reiseziel wählen", { w: "0", klasse: "haupt" })}</div>`;
+  if (!r.laender.length) return `<p>Wähle zuerst ein Reiseziel, dann rechnet die App die Kosten grob aus.</p><div>${knopf("frage", "Reiseziel wählen", { w: ZIEL_FRAGE, klasse: "haupt" })}</div>`;
   const k = kosten(r), max = Math.max(...k.werte.map(w => w.betrag), 1), b = budgetGesamt(r), a = anteilBudget(r, k), g = n => geld(n, r.waehrung);
   return `<section class="stapel" style="gap:6px"><div class="grosszahl"><b>${k.geschaetzt ? "ca. " : ""}${g(k.gesamt)}</b><span>${g(Math.round(k.gesamt / personen(r)))} pro Person</span></div>${k.geschaetzt ? `<p class="leise">Wahrscheinlich ${g(k.unten)} bis ${g(k.oben)}</p>` : ""}${b ? `<p style="font-weight:600" class="${a > b ? "fehler" : ""}">${g(Math.abs(b - a))} ${a > b ? "über" : "unter"} deinem Budget von ${g(b)}${r.budgetMitFlug ? "" : " (ohne Anreise)"}</p>` : ""}${k.bezahlt ? `<p>Bezahlt: ${g(k.bezahlt)}, noch offen: ${g(k.gesamt - k.bezahlt)}</p>` : ""}</section>
 <section>${k.werte.map(w => { const stationsweise = w.p === "bett" && r.stationen.length, echt = !w.geschaetzt && w.betrag > 0; return `<details class="posten" data-posten="${w.p}" ${postenAuf === w.p ? "open" : ""}><summary><span class="zeile"><span>${postenName(r, w.p)}</span><span>${w.geschaetzt ? "ca. " : ""}${g(w.betrag)}</span></span><span class="mass"><i class="${echt ? "echt" : ""}" style="width:${w.betrag / max * 100}%"></i></span></summary><div class="innen"><p class="leise klein">${esc(begruendung(r, w.p))}</p>${stationsweise ? `<p class="klein">Trag je Station den Preis für den ganzen Aufenthalt ein. Wo du nichts einträgst, gilt der Richtwert.</p>${r.stationen.map((s, i) => `<div class="stapel" style="gap:2px">${textfeld(r, `s:${i}:kosten`, `${esc(ortText(s))}, ${naechteText(s.naechte)}`, `ca. ${zahl(richtwertBett(r, s))}`, { art: "zahl" })}${s.kosten !== null ? schalter(r, `s:${i}:bezahlt`, "Schon bezahlt") : ""}</div>`).join("")}` : `${textfeld(r, "b:" + w.p, "Echter Preis für alle zusammen", "leer lassen für Richtwert", { art: "zahl" })}${r.eigeneBetraege[w.p] !== undefined && w.p !== "reserve" ? `<label class="schalter"><span>Schon bezahlt</span><input type="checkbox" id="bz-${w.p}" data-bezahlt="${w.p}" ${r.bezahlt.includes(w.p) ? "checked" : ""}></label>` : ""}`}</div></details>`; }).join("")}</section>
@@ -304,7 +317,7 @@ function impfLand(c) {
 }
 function vorherInhalt(r) {
   const liste = packliste(r), st = packStand(liste);
-  return `${r.laender.length && !r.hatDatum ? `<section class="stapel"><h2>Reisezeit</h2>${zeitKasten(r)}</section>` : ""}${r.laender.length ? `<section class="stapel"><h2>Sicherheit</h2>${warnKasten(r.laender) || `<p>Für dein Reiseziel ist keine Reisewarnung vermerkt. Andere Sicherheitshinweise kann es trotzdem geben.</p>`}${warnFuss()}</section>` : ""}<section class="stapel"><h2>Impfungen</h2>${r.laender.length ? `<p>Das empfehlen STIKO und DTG für dein Reiseziel. Lass dich früh beraten: Tollwut zum Beispiel braucht drei Termine über drei bis vier Wochen.</p>${r.laender.map(impfLand).join("")}<div class="band"><h3>Standardimpfungen</h3><ul class="impf">${standardImpfungen(r).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div><p class="leise klein">Quellen: ${nachDraussen(QUELLEN.laender, `Ländertabellen von STIKO und DTG, Stand ${IMPF_STAND}`)}, ${nachDraussen(QUELLEN.stiko, "STIKO-Empfehlungen 2026")}, Malaria-Gebiete: ${nachDraussen(QUELLEN.amt, "Auswärtiges Amt")}. Aktuelle Ausbrüche stehen hier nicht. Was für euch passt, hängt von Gesundheit, Alter und Route ab und gehört in eine Arztpraxis.</p>` : `<p>Wähle zuerst ein Reiseziel.</p><div>${knopf("frage", "Reiseziel wählen", { w: "0", klasse: "haupt" })}</div>`}</section>
+  return `${r.laender.length && !r.hatDatum ? `<section class="stapel"><h2>Reisezeit</h2>${zeitKasten(r)}</section>` : ""}${r.laender.length ? `<section class="stapel"><h2>Sicherheit</h2>${warnKasten(r.laender) || `<p>Für dein Reiseziel ist keine Reisewarnung vermerkt. Andere Sicherheitshinweise kann es trotzdem geben.</p>`}${warnFuss()}</section>` : ""}<section class="stapel"><h2>Impfungen</h2>${r.laender.length ? `<p>Das empfehlen STIKO und DTG für dein Reiseziel. Lass dich früh beraten: Tollwut zum Beispiel braucht drei Termine über drei bis vier Wochen.</p>${r.laender.map(impfLand).join("")}<div class="band"><h3>Standardimpfungen</h3><ul class="impf">${standardImpfungen(r).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div><p class="leise klein">Quellen: ${nachDraussen(QUELLEN.laender, `Ländertabellen von STIKO und DTG, Stand ${IMPF_STAND}`)}, ${nachDraussen(QUELLEN.stiko, "STIKO-Empfehlungen 2026")}, Malaria-Gebiete: ${nachDraussen(QUELLEN.amt, "Auswärtiges Amt")}. Aktuelle Ausbrüche stehen hier nicht. Was für euch passt, hängt von Gesundheit, Alter und Route ab und gehört in eine Arztpraxis.</p>` : `<p>Wähle zuerst ein Reiseziel.</p><div>${knopf("frage", "Reiseziel wählen", { w: ZIEL_FRAGE, klasse: "haupt" })}</div>`}</section>
 <section class="stapel"><h2>Packliste</h2><p>Passend zu Ziel, Dauer und Interessen. ${st.fertig} von ${st.alle} gepackt.</p><div class="balken" style="height:8px"><i style="width:${st.alle ? st.fertig / st.alle * 100 : 0}%"></i></div>
 <div class="reihe" style="flex-wrap:nowrap;align-items:end"><label class="feld fuell"><span>Eigenes hinzufügen</span><input type="text" id="packNeu" placeholder="z. B. Lieblingskaffee" autocomplete="off"></label>${knopf("packDazu", "Dazu")}</div>
 <div class="weit">${liste.map(g => `<div><h3 style="margin-bottom:6px">${g.gruppe}</h3>${g.teile.map(t => `<div class="pack"><label><input type="checkbox" id="pk-${esc(t.id)}" data-pack="${esc(t.id)}" ${t.fertig ? "checked" : ""}><span>${esc(t.text)}</span></label>${rund("packWeg", "weg", `${t.text} von der Liste nehmen`, t.id)}</div>`).join("")}</div>`).join("")}</div>
@@ -315,7 +328,7 @@ function magazinInhalt(r) {
   const seiten = heftSeiten(r), ohneText = r.stationen.filter(s => !s.heftText.trim()).length;
   return `<section class="stapel"><p>Dein Heft hat ${seiten.length} Seiten. Wische, um durchzublättern.</p><div class="heftstreifen" data-roll="heft" tabindex="0" aria-label="Vorschau des Hefts" style="--z:.4">${seiten.map(s => `<div class="heftrahmen">${s}</div>`).join("")}</div>${pdfKnopf(r)}</section>
 ${r.stationen.length && ohneText ? `<section class="band"><h2>Mehr zu lesen</h2><p>${ohneText === r.stationen.length ? "Noch stehen nur kurze Texte im Heft." : `${mehr(ohneText, "Station hat", "Stationen haben")} noch keinen Artikel.`} Der Reiseexperte schreibt dir Vorwort, Artikel und Tipps.</p><div>${knopf("aufgabe", "Texte schreiben lassen", { w: "texte" })}</div></section>` : ""}
-<section class="stapel"><h2>Heft gestalten</h2>${textfeld(r, "heftFuer", "Für wen ist das Heft?", "z. B. Anna und Tom")}${schalter(r, "heftKosten", "Seite mit den Kosten")}${schalter(r, "heftVorher", "Seiten mit Impfungen und Packliste")}${schalter(r, "heftBuero", "Seite für das Reisebüro")}${r.heftBuero && budgetGesamt(r) ? schalter(r, "heftBudget", "Dem Reisebüro mein Budget zeigen") : ""}${textfeld(r, "vorwort", "Vorwort", "z. B. worauf ihr euch freut", { lang: true })}</section>
+<section class="stapel"><h2>Heft gestalten</h2>${textfeld(r, "heftFuer", "Für wen ist das Heft?", namenText(r.reisende) || "z. B. Anna und Tom")}${schalter(r, "heftKosten", "Seite mit den Kosten")}${schalter(r, "heftVorher", "Seiten mit Impfungen und Packliste")}${schalter(r, "heftBuero", "Seite für das Reisebüro")}${r.heftBuero && budgetGesamt(r) ? schalter(r, "heftBudget", "Dem Reisebüro mein Budget zeigen") : ""}${textfeld(r, "vorwort", "Vorwort", "z. B. worauf ihr euch freut", { lang: true })}</section>
 ${r.stationen.length ? `<section class="stapel"><h2>Fotos und Artikel</h2><p class="leise">Tippe eine Station an, um Foto oder Text zu ändern.</p><div class="fotowahl">${r.stationen.map((s, i) => `<button data-a="station" data-w="${i}" style="text-align:left">${fotoFlaeche(s.foto, motivVon(r, s), { klein: true })}<span class="klein">${i + 1}. ${esc(ortsName(s))}</span></button>`).join("")}</div></section>` : ""}`;
 }
 let pdf = null; // { id, stand, datei, laeuft }
@@ -334,7 +347,7 @@ function angabenInhalt(r) {
   const werte = {
     ziel: `${r.laender.map(landName).join(", ") || "noch offen"}${r.region ? `, ${r.region}` : ""}${startText(r) ? `, ab ${startText(r)}` : ""}`,
     zeit: `${zeitraumText(r)}, ${dauerText(r)}${r.mitAnreise ? `, davon ${naechteText(r.naechte)} vor Ort` : ""}`,
-    reisende: mehr(personen(r), "Person", "Personen") + (alter.length ? `, Alter: ${alter.join(", ")}` : ""),
+    reisende: `${r.name.trim() ? `„${r.name.trim()}“, ` : ""}${gruppenText(r)}`,
     budget: budgetGesamt(r) ? `${geld(r.budget, r.waehrung)} ${r.budgetArt === "gesamt" ? "für alle zusammen" : "pro Person"}, Anreise ${r.budgetMitFlug ? "enthalten" : "kommt extra"}` : "noch offen",
     bett: [l("unterkunft", r.unterkuenfte), WAHL.standard[r.standard], `Verpflegung: ${WAHL.verpflegung[r.verpflegung]}`, r.maxProNacht && `höchstens ${geld(r.maxProNacht, r.waehrung)} pro Nacht`].filter(Boolean).join(", "),
     unterwegs: WAHL.unterwegs[r.unterwegs] + (willFahren(r) ? `, höchstens ${r.maxFahrstunden} Std. am Tag` : ""),
@@ -533,7 +546,8 @@ const aktionen = {
   viele(w) { const r = hier(), [f, k] = w.split("|"), l = holen(r, f); ablegen(r, f, l.includes(k) ? l.filter(x => x !== k) : [...l, k]); fertigAendern(r); },
   zaehlen(w) {
     const r = hier(), [f, d] = w.split("|"), n = +d;
-    if (f === "reisetage") { const start = abfahrt(r); reisetageSetzen(r, Math.min(180, reisetage(r) + n)); r.ankunft = tagPlus(start, r.hinNaechte); }
+    if (f === "personen") { const z = Math.min(12, Math.max(1, r.reisende.length + n)); while (r.reisende.length < z) r.reisende.push({ name: "", alter: null }); r.reisende.length = z; }
+    else if (f === "reisetage") { const start = abfahrt(r); reisetageSetzen(r, Math.min(180, reisetage(r) + n)); r.ankunft = tagPlus(start, r.hinNaechte); }
     else { const [min, max] = GRENZEN[f.startsWith("s:") ? "s." + f.split(":")[2] : f]; ablegen(r, f, Math.min(max, Math.max(min, holen(r, f) + n))); }
     fertigAendern(r);
   },
@@ -561,7 +575,9 @@ const aktionen = {
   abflugWahl(w) { const r = hier(); r.abreiseort = w; sichern(r); blattZu(); zeigen(); $("#abflug").focus({ preventScroll: true }); },
   abflugEigen() { const f = $("#eigenerAbflug"), t = f.value.trim().slice(0, 80); if (t) aktionen.abflugWahl(t); else f.focus(); },
   anreiseZaehlt(w) { const r = hier(); r.mitAnreise = w === "1"; fertigAendern(r); },
-  personDazu() { const r = hier(); r.reisende.push({ alter: null }); fertigAendern(r); },
+  standardMerken() { const r = hier(), ok = standardReisendeMerken(r.reisende); fertigAendern(r); melden(ok ? "Gemerkt. Neue Reisen starten mit dieser Gruppe." : "Das konnte nicht gespeichert werden."); },
+  standardNehmen() { const r = hier(), std = standardReisende(); if (std) r.reisende = std; fertigAendern(r); },
+  standardWeg() { standardReisendeMerken(null); zeigen(); melden("Standard gelöscht."); },
   personWeg(i) { const r = hier(); r.reisende.splice(+i, 1); fertigAendern(r); },
   regelDazu() { const r = hier(), f = $("#eigeneRegel"), t = f.value.trim(); if (!t) return f.focus(); r.eigeneRegeln.push(t.slice(0, 160)); f.value = ""; fertigAendern(r); },
   regelWeg(i) { const r = hier(); r.eigeneRegeln.splice(+i, 1); fertigAendern(r); },

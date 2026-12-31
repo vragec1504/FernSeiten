@@ -136,7 +136,7 @@ const LEERE_REISE = {
   name: "", variante: 0, schritt: 0, fertig: false, abreiseort: STANDARD_ABREISE, laender: [], region: "",
   anreiseMit: "flug", startort: "", start: null, strecke: null, anreiseKm: null, anreiseMaut: null, verbrauch: 7, bahnKlasse: "zweite",
   hatDatum: false, datumGesetzt: false, wunschmonat: null, ankunft: "", flexTage: 0, naechte: 14, mitAnreise: true, hinNaechte: 1, rueckNaechte: 1,
-  reisende: [{ alter: null }, { alter: null }],
+  reisende: [{ name: "", alter: null }, { name: "", alter: null }],
   budget: null, budgetArt: "gesamt", budgetMitFlug: true, waehrung: "EUR",
   unterkuenfte: [], standard: "gehoben", verpflegung: "egal", maxProNacht: null,
   unterwegs: "offen", andereSeite: "ok", automatik: false, maxFahrstunden: 4,
@@ -153,7 +153,30 @@ const klon = x => JSON.parse(JSON.stringify(x));
 
 function neueReise() {
   const id = neueId();
-  return { ...klon(LEERE_REISE), id, gruppe: id, geaendert: Date.now(), ankunft: tagPlus(heute(), 90) };
+  const r = { ...klon(LEERE_REISE), id, gruppe: id, geaendert: Date.now(), ankunft: tagPlus(heute(), 90) };
+  return { ...r, reisende: standardReisende() || r.reisende };
+}
+
+// Die übliche Reisegruppe, auf Wunsch gemerkt. Das Alter wächst mit jedem vollen Jahr seit dem Speichern mit.
+const GRUPPE_LAGER = "fernseiten.reisegruppe";
+function standardReisende() {
+  try {
+    const x = JSON.parse(localStorage.getItem(GRUPPE_LAGER));
+    if (!x || !Array.isArray(x.reisende) || !x.reisende.length || !/^\d{4}-\d\d-\d\d$/.test(x.stand)) return null;
+    const h = heute(), jahre = Math.max(0, +h.slice(0, 4) - +x.stand.slice(0, 4) - (h.slice(5) < x.stand.slice(5) ? 1 : 0));
+    return x.reisende.slice(0, 12).map(p => ({ name: typeof p.name === "string" ? p.name.slice(0, 40) : "", alter: Number.isFinite(p.alter) ? Math.min(120, p.alter + jahre) : null }));
+  } catch { return null; }
+}
+function standardReisendeMerken(gruppe) {
+  try { gruppe ? localStorage.setItem(GRUPPE_LAGER, JSON.stringify({ stand: heute(), reisende: gruppe.map(p => ({ name: p.name.trim(), alter: p.alter })) })) : localStorage.removeItem(GRUPPE_LAGER); return true; } catch { return false; }
+}
+const gleicheGruppe = (a, b) => a.length === b.length && a.every((p, i) => p.name.trim() === b[i].name.trim() && p.alter === b[i].alter);
+const namenText = gruppe => { const n = gruppe.map(p => p.name.trim()).filter(Boolean); return n.length > 1 ? `${n.slice(0, -1).join(", ")} und ${n[n.length - 1]}` : n[0] || ""; };
+const heftName = r => r.heftFuer.trim() || namenText(r.reisende);
+/** "2 Personen: Anna (41), Tom" */
+function gruppenText(r) {
+  const l = r.reisende.map(p => p.name.trim() ? p.name.trim() + (p.alter !== null ? ` (${p.alter})` : "") : p.alter !== null ? `${p.alter} Jahre` : "").filter(Boolean);
+  return mehr(personen(r), "Person", "Personen") + (l.length ? `: ${l.join(", ")}` : "");
 }
 
 /** Bringt gelesene Daten in Form: Fehlendes bekommt den Startwert, Unbekanntes fliegt raus. */
@@ -207,8 +230,8 @@ function reiseLesen(roh) {
   r.startort = r.startort.slice(0, 80);
   r.start = startLesen(roh.start);
   r.strecke = streckeLesen(roh.strecke);
-  r.reisende = r.reisende.slice(0, 12).map(p => ({ alter: p && Number.isFinite(p.alter) ? ganz(p.alter, 0, 120, null) : null }));
-  if (!r.reisende.length) r.reisende = [{ alter: null }];
+  r.reisende = r.reisende.slice(0, 12).map(p => ({ name: p && typeof p.name === "string" ? p.name.slice(0, 40) : "", alter: p && Number.isFinite(p.alter) ? ganz(p.alter, 0, 120, null) : null }));
+  if (!r.reisende.length) r.reisende = [{ name: "", alter: null }];
   r.eigeneBetraege = Object.fromEntries(Object.entries(r.eigeneBetraege).filter(([k, v]) => k in POSTEN && betrag(v) !== null));
   r.bezahlt = r.bezahlt.filter(k => k in POSTEN);
   for (const k of ["packFertig", "packWeg"]) r[k] = [...new Set(r[k].filter(x => typeof x === "string" && x.length < 61))].slice(0, 300);
