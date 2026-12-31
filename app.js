@@ -1,6 +1,6 @@
 // Oberfläche der App: Startseite, Fragen, Reise, Reiseexperte und Fotos.
 "use strict";
-const VERSION = "1.6";
+const VERSION = "1.7";
 
 const ZEICHEN = Object.fromEntries(Object.entries({
   zurueck: '<path d="M15 5l-7 7 7 7"/>', hoch: '<path d="M6 15l6-6 6 6"/>', runter: '<path d="M6 9l6 6 6-6"/>', weg: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -164,10 +164,11 @@ function frageSeite(r, n) {
 let laenderWort = "", kontinent = "";
 function laenderListe(r) {
   if (!kontinent && !laenderWort.trim()) return "";
-  const { liste, weltweit } = laenderImKontinent(kontinent, laenderWort);
-  if (!liste.length) return `<p style="padding:14px">Kein Treffer. Suche nach dem Land und trag die Region danach selbst ein.</p>`;
-  const zusatz = c => (weltweit ? kontinentVon(c).name : ORTE.some(o => o.land === c) ? "mit Ortsvorschlägen" : "");
-  return (kontinent && weltweit ? `<p class="leise klein" style="padding:12px 14px 4px">Nicht in dieser Auswahl, aber hier:</p>` : "") + liste.map(x => `<button data-a="land" data-w="${x.code}" aria-pressed="${r.laender.includes(x.code)}">${esc(x.name)}${zusatz(x.code) ? `<span class="leise klein">${zusatz(x.code)}</span>` : ""}</button>`).join("");
+  const { liste, weltweit, weg } = laenderImKontinent(kontinent, laenderWort);
+  const fuss = weg.length ? `<p class="leise klein ausgeblendet">Wegen Reisewarnung ausgeblendet: ${weg.map(l => esc(l.name)).join(", ")}</p>` : "";
+  if (!liste.length) return fuss || `<p style="padding:14px">Kein Treffer. Suche nach dem Land und trag die Region danach selbst ein.</p>`;
+  const zusatz = c => teilWarnung(c) ? `<span class="klein teilwarnung">Teilreisewarnung</span>` : (t => (t ? `<span class="leise klein">${t}</span>` : ""))(weltweit ? kontinentVon(c).name : ORTE.some(o => o.land === c) ? "mit Ortsvorschlägen" : "");
+  return (kontinent && weltweit ? `<p class="leise klein" style="padding:12px 14px 4px">Nicht in dieser Auswahl, aber hier:</p>` : "") + liste.map(x => `<button data-a="land" data-w="${x.code}" aria-pressed="${r.laender.includes(x.code)}">${esc(x.name)}${zusatz(x.code)}</button>`).join("") + fuss;
 }
 /** Zielauswahl in zwei Schritten: erst der Kontinent, dann das Land. */
 function zielAuswahl(r) {
@@ -176,7 +177,7 @@ function zielAuswahl(r) {
   const kopf = k ? `<div class="reihe" style="flex-wrap:nowrap;gap:4px"><button class="rund" id="kontinentZurueck" data-a="kontinent" data-w="" aria-label="Zurück zu allen Kontinenten">${ZEICHEN.zurueck}</button><h2>${esc(k.name)}</h2></div>`
     : `<div class="kacheln">${KONTINENTE.map(x => { const n = r.laender.filter(c => x.codes.has(c)).length; return `<button class="kachel" id="kontinent-${x.id}" data-a="kontinent" data-w="${x.id}">${esc(x.name)}<span class="klein ${n ? "gewaehlt" : "leise"}">${n ? `${n} gewählt` : esc(x.beispiele)}</span></button>`; }).join("")}</div>`;
   const suche = k ? "Land suchen" : "Oder direkt nach Land oder Insel suchen";
-  return `<div class="gruppe" id="zielauswahl"><span class="marke">${k ? "Welches Land?" : r.laender.length ? "Reiseziel" : "Welcher Kontinent?"}</span>${gewaehlt}${kopf}<input type="search" id="laendersuche" placeholder="${suche}" value="${esc(laenderWort)}" aria-label="${suche}" autocomplete="off"><div class="laenderliste" id="laenderliste" data-roll="laender-${kontinent}">${laenderListe(r)}</div></div>`;
+  return `<div class="gruppe" id="zielauswahl"><span class="marke">${k ? "Welches Land?" : r.laender.length ? "Reiseziel" : "Welcher Kontinent?"}</span>${gewaehlt}${warnKasten(r.laender)}${kopf}<input type="search" id="laendersuche" placeholder="${suche}" value="${esc(laenderWort)}" aria-label="${suche}" autocomplete="off"><div class="laenderliste" id="laenderliste" data-roll="laender-${kontinent}">${laenderListe(r)}</div>${warnFuss()}</div>`;
 }
 
 function frageInhalt(r, k) {
@@ -290,7 +291,7 @@ function impfLand(c) {
 }
 function vorherInhalt(r) {
   const liste = packliste(r), st = packStand(liste);
-  return `<section class="stapel"><h2>Impfungen</h2>${r.laender.length ? `<p>Das empfehlen STIKO und DTG für dein Reiseziel. Lass dich früh beraten: Tollwut zum Beispiel braucht drei Termine über drei bis vier Wochen.</p>${r.laender.map(impfLand).join("")}<div class="band"><h3>Standardimpfungen</h3><ul class="impf">${standardImpfungen(r).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div><p class="leise klein">Quellen: ${nachDraussen(QUELLEN.laender, `Ländertabellen von STIKO und DTG, Stand ${IMPF_STAND}`)}, ${nachDraussen(QUELLEN.stiko, "STIKO-Empfehlungen 2026")}, Malaria-Gebiete: ${nachDraussen(QUELLEN.amt, "Auswärtiges Amt")}. Aktuelle Ausbrüche stehen hier nicht. Was für euch passt, hängt von Gesundheit, Alter und Route ab und gehört in eine Arztpraxis.</p>` : `<p>Wähle zuerst ein Reiseziel.</p><div>${knopf("frage", "Reiseziel wählen", { w: "0", klasse: "haupt" })}</div>`}</section>
+  return `${r.laender.length ? `<section class="stapel"><h2>Sicherheit</h2>${warnKasten(r.laender) || `<p>Für dein Reiseziel ist keine Reisewarnung vermerkt. Andere Sicherheitshinweise kann es trotzdem geben.</p>`}${warnFuss()}</section>` : ""}<section class="stapel"><h2>Impfungen</h2>${r.laender.length ? `<p>Das empfehlen STIKO und DTG für dein Reiseziel. Lass dich früh beraten: Tollwut zum Beispiel braucht drei Termine über drei bis vier Wochen.</p>${r.laender.map(impfLand).join("")}<div class="band"><h3>Standardimpfungen</h3><ul class="impf">${standardImpfungen(r).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div><p class="leise klein">Quellen: ${nachDraussen(QUELLEN.laender, `Ländertabellen von STIKO und DTG, Stand ${IMPF_STAND}`)}, ${nachDraussen(QUELLEN.stiko, "STIKO-Empfehlungen 2026")}, Malaria-Gebiete: ${nachDraussen(QUELLEN.amt, "Auswärtiges Amt")}. Aktuelle Ausbrüche stehen hier nicht. Was für euch passt, hängt von Gesundheit, Alter und Route ab und gehört in eine Arztpraxis.</p>` : `<p>Wähle zuerst ein Reiseziel.</p><div>${knopf("frage", "Reiseziel wählen", { w: "0", klasse: "haupt" })}</div>`}</section>
 <section class="stapel"><h2>Packliste</h2><p>Passend zu Ziel, Dauer und Interessen. ${st.fertig} von ${st.alle} gepackt.</p><div class="balken" style="height:8px"><i style="width:${st.alle ? st.fertig / st.alle * 100 : 0}%"></i></div>
 <div class="reihe" style="flex-wrap:nowrap;align-items:end"><label class="feld fuell"><span>Eigenes hinzufügen</span><input type="text" id="packNeu" placeholder="z. B. Lieblingskaffee" autocomplete="off"></label>${knopf("packDazu", "Dazu")}</div>
 <div class="weit">${liste.map(g => `<div><h3 style="margin-bottom:6px">${g.gruppe}</h3>${g.teile.map(t => `<div class="pack"><label><input type="checkbox" id="pk-${esc(t.id)}" data-pack="${esc(t.id)}" ${t.fertig ? "checked" : ""}><span>${esc(t.text)}</span></label>${rund("packWeg", "weg", `${t.text} von der Liste nehmen`, t.id)}</div>`).join("")}</div>`).join("")}</div>
@@ -669,6 +670,7 @@ addEventListener("hashchange", lesen);
 addEventListener("online", zeigenWennFrei);
 
 lesen();
+warnungenHolen().then(neu => { if (neu) zeigenWennFrei(); }).catch(() => {});
 appFotosHolen().then(neu => { if (neu && ort.art !== "reise") zeigenWennFrei(); }).catch(() => {});
 eigeneAufraeumen(reisen).catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

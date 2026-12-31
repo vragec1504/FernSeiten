@@ -19,6 +19,7 @@ function reiseBeschreibung(r) {
   const alter = r.reisende.map(p => p.alter).filter(a => a !== null);
   const z = [
     `Reiseziel: ${r.laender.map(landName).join(", ") || "noch offen"}${r.region ? ` (${r.region})` : ""}`,
+    r.laender.some(c => vollWarnung(c) || teilWarnung(c)) && `Auswärtiges Amt, ${warnStand()}: ${r.laender.filter(c => vollWarnung(c) || teilWarnung(c)).map(c => `${vollWarnung(c) ? "Reisewarnung" : "Teilreisewarnung"} für ${landName(c)}`).join(", ")}`,
     `Dauer: ${naechteText(r.naechte)} vor Ort, mit An- und Abreise ${mehr(reisetage(r), "Reisetag", "Reisetage")}`,
     `Termin: ${r.hatDatum ? `erste Nacht vor Ort am ${datum(r.ankunft, true)}, letzter Tag vor Ort ${datum(abreiseVorOrt(r), true)}${r.flexTage ? `, plus/minus ${r.flexTage} Tage` : ""}` : "noch offen"}`,
     `Reisende: ${mehr(personen(r), "Person", "Personen")}${alter.length ? `, Alter ${alter.join(", ")}` : ""}`,
@@ -42,6 +43,7 @@ function expertenFrage(r, aufgabe, eigene) {
 - Lieber weniger Orte mit Zeit zum Genießen als viele Haken auf einer Liste.
 - Rechne realistisch: Straßenzustand, Tageslicht, Fähr- und Flugzeiten, Klima im Reisemonat.
 - Erfinde nichts. Was du nicht sicher weißt, prüfst du mit der Websuche oder lässt es weg.
+- Plane keine Orte in Regionen ein, für die das Auswärtige Amt eine Reisewarnung oder Teilreisewarnung ausgesprochen hat. Prüfe den aktuellen Stand mit der Websuche.
 - Sag Unbequemes direkt, zum Beispiel wenn Budget, Zeitraum oder Tempo nicht passen.
 
 Das ist unsere Reise:\n\n${reiseBeschreibung(r)}\n\n`;

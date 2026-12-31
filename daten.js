@@ -186,7 +186,7 @@ const KONTINENTE = Object.entries({
   afrika: ["Afrika", "Namibia, Marokko, Seychellen", "AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TG TN TZ UG YT ZA ZM ZW"],
   asien: ["Asien", "Thailand, Japan, Malediven", "AE AF AM AZ BD BH BN BT CN GE HK ID IL IN IQ IR JO JP KG KH KP KR KW KZ LA LB LK MM MN MO MV MY NP OM PH PK PS QA SA SG SY TH TJ TL TM TW UZ VN YE"],
   nordamerika: ["Nordamerika", "USA, Kanada, Mexiko", "BM CA GL MX PM US"],
-  mittelamerika: ["Mittelamerika und Karibik", "Costa Rica, Martinique, Kuba", "AG AI AW BB BL BQ BS BZ CR CU CW DM DO GD GP GT HN HT JM KN KY LC MF MQ MS NI PA PR SV SX TC TT VC VG VI"],
+  mittelamerika: ["Mittelamerika und Karibik", "Costa Rica, Martinique, Barbados", "AG AI AW BB BL BQ BS BZ CR CU CW DM DO GD GP GT HN HT JM KN KY LC MF MQ MS NI PA PR SV SX TC TT VC VG VI"],
   suedamerika: ["Südamerika", "Kolumbien, Peru, Chile", "AR BO BR CL CO EC FK GF GY PE PY SR UY VE"],
   ozeanien: ["Australien und Ozeanien", "Neuseeland, Fidschi, Samoa", "AU CC CK CX FJ FM GU KI MH MP NC NF NR NU NZ PF PG PW SB TK TO TV VU WF WS"],
 }).map(([id, [name, beispiele, codes]]) => ({ id, name, beispiele, codes: new Set(codes.split(" ")) }));

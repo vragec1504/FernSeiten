@@ -112,8 +112,11 @@ const flach = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, 
 const kontinentVon = code => KONTINENTE.find(k => k.codes.has(code));
 /** Ohne Suchwort alle Länder des Kontinents. Mit Suchwort zuerst dort, sonst weltweit. */
 function laenderImKontinent(id, text) {
-  const alle = laenderSuche(text), dort = id ? alle.filter(l => kontinentVon(l.code).id === id) : alle;
-  return { liste: dort.length ? dort : alle, weltweit: !id || !dort.length };
+  const treffer = laenderSuche(text), hier = l => !id || kontinentVon(l.code).id === id;
+  const alle = treffer.filter(l => !vollWarnung(l.code)), dort = alle.filter(hier);
+  // Ausgeblendete Länder nennt die Liste beim Namen, damit niemand vergeblich sucht.
+  const weg = treffer.filter(l => vollWarnung(l.code) && (text.trim() ? text.trim().length >= 3 : hier(l)));
+  return { liste: dort.length ? dort : alle, weltweit: !id || !dort.length, weg };
 }
 function laenderSuche(text) {
   const w = flach(text.trim());
@@ -489,6 +492,8 @@ function begruendung(r, p) {
 function reiseCheck(r) {
   const l = [], dazu = (art, ziel, text) => l.push({ art, ziel, text });
   if (!r.laender.length) dazu("tipp", "ziel", "Wähle ein Reiseziel, dann prüft die App auch den Links- und Rechtsverkehr.");
+  for (const c of r.laender.filter(vollWarnung)) dazu("warnung", "ziel", `Reisewarnung für ${landName(c)}. ${VERSICHERT}`);
+  for (const c of r.laender.filter(teilWarnung)) dazu("warnung", "ziel", `Teilreisewarnung für ${landName(c)}: Einzelne Regionen sind betroffen. ${VERSICHERT}`);
   if (r.hatDatum && (r.mitAnreise ? abfahrt(r) : r.ankunft) < heute()) dazu("warnung", "zeit", "Der Termin liegt in der Vergangenheit.");
   if (anreiseArt(r) === "auto") {
     const std = anreiseStunden(r), proTag = std / (r.hinNaechte + 1), nurFaehre = r.laender.filter(c => NUR_FAEHRE.has(c)).map(landName).join(", ");
